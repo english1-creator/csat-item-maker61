@@ -1,0 +1,204 @@
+{
+  "reactImport": "import React, { useState, useEffect, useCallback, useMemo, useRef } from \"react\";",
+  "head": "",
+  "modules": [
+    {
+      "path": "config/storageKeys.jsx",
+      "desc": "저장소 키·기본 폴더·설정",
+      "lines": 36,
+      "exports": 10,
+      "imports": 1
+    },
+    {
+      "path": "utils/storage.jsx",
+      "desc": "입력 정리·localStorage·파일 저장 보조",
+      "lines": 54,
+      "exports": 5,
+      "imports": 3
+    },
+    {
+      "path": "runtime/artifactBridge.jsx",
+      "desc": "Claude 아티팩트 기능(sample·db·downloads·user)과 상태 칩",
+      "lines": 436,
+      "exports": 29,
+      "imports": 4
+    },
+    {
+      "path": "sheets/sheetsSync.jsx",
+      "desc": "구글 시트 연동·CSV",
+      "lines": 426,
+      "exports": 13,
+      "imports": 5
+    },
+    {
+      "path": "config/stemPresets.jsx",
+      "desc": "문항 유형·발문 프리셋",
+      "lines": 62,
+      "exports": 5,
+      "imports": 0
+    },
+    {
+      "path": "config/gradeBenchmarks.jsx",
+      "desc": "학년별 기출 수준 기준",
+      "lines": 54,
+      "exports": 1,
+      "imports": 0
+    },
+    {
+      "path": "prompts/kicePrompts.jsx",
+      "desc": "출제 프롬프트·응답 스키마",
+      "lines": 185,
+      "exports": 5,
+      "imports": 1
+    },
+    {
+      "path": "prompts/agentPrompts.jsx",
+      "desc": "블라인드 풀이·감수 프롬프트",
+      "lines": 151,
+      "exports": 7,
+      "imports": 3
+    },
+    {
+      "path": "prompts/plannerPrompts.jsx",
+      "desc": "지문 진단·출제 설계 프롬프트",
+      "lines": 75,
+      "exports": 3,
+      "imports": 0
+    },
+    {
+      "path": "data/samplePassages.jsx",
+      "desc": "기출 수준 샘플 지문·문항 정규화",
+      "lines": 1145,
+      "exports": 31,
+      "imports": 1
+    },
+    {
+      "path": "ai/aiClient.jsx",
+      "desc": "Claude 호출·재시도·JSON 복구·진행 표시",
+      "lines": 411,
+      "exports": 24,
+      "imports": 2
+    },
+    {
+      "path": "components/renderers.jsx",
+      "desc": "지문·선택지 렌더러",
+      "lines": 414,
+      "exports": 7,
+      "imports": 1
+    },
+    {
+      "path": "components/resultCard.jsx",
+      "desc": "설계도 패널·결과 카드·검수 패널",
+      "lines": 860,
+      "exports": 2,
+      "imports": 18
+    },
+    {
+      "path": "components/printSheet.jsx",
+      "desc": "2단 인쇄 시험지·A4 페이지 나눔",
+      "lines": 956,
+      "exports": 11,
+      "imports": 5
+    },
+    {
+      "path": "hwpx/basicHwpx.jsx",
+      "desc": "기본 2단 HWPX 생성·ZIP",
+      "lines": 339,
+      "exports": 23,
+      "imports": 6
+    },
+    {
+      "path": "hwpx/wonanjiKits.jsx",
+      "desc": "원안지 템플릿 키트(자동 생성, 손대지 말 것)",
+      "lines": 3,
+      "exports": 1,
+      "imports": 0
+    },
+    {
+      "path": "hwpx/wonanjiBuilder.jsx",
+      "desc": "원안지 양식 HWPX 생성",
+      "lines": 459,
+      "exports": 33,
+      "imports": 8
+    },
+    {
+      "path": "hwpx/infosheetKit.jsx",
+      "desc": "문항정보표·채점기준표 양식 키트(자동 생성)"
+    },
+    {
+      "path": "hwpx/infosheetBuilder.jsx",
+      "desc": "문항정보표·채점기준표 HWPX 조립기"
+    },
+    {
+      "path": "features/evalModal.jsx",
+      "desc": "품질 점검(회귀 평가)",
+      "lines": 566,
+      "exports": 11,
+      "imports": 11
+    },
+    {
+      "path": "features/fieldStats.jsx",
+      "desc": "실측 정답률·변별도 입력과 출제 보정",
+      "lines": 357,
+      "exports": 15,
+      "imports": 2
+    },
+    {
+      "path": "features/similarity.jsx",
+      "desc": "중복·유사 문항 검출",
+      "lines": 140,
+      "exports": 13,
+      "imports": 2
+    },
+    {
+      "path": "config/curriculumEnglish.jsx",
+      "desc": "2022 개정 고교 영어과 성취기준(자동 생성, 손대지 말 것)",
+      "lines": 0,
+      "exports": 0,
+      "imports": 0
+    },
+    {
+      "path": "config/curriculumLevels.jsx",
+      "desc": "2022 개정 영어과 성취수준 A·C·E(자동 생성)"
+    },
+    {
+      "path": "features/answerLayout.jsx",
+      "desc": "정답 균등 배치·3연속 방지·A/B형",
+      "lines": 0,
+      "exports": 0,
+      "imports": 0
+    },
+    {
+      "path": "features/blueprint.jsx",
+      "desc": "이원목적분류표",
+      "lines": 0,
+      "exports": 0,
+      "imports": 0
+    },
+    {
+      "path": "features/infosheet.jsx",
+      "desc": "학교 양식 문항정보표·채점기준표 내보내기"
+    },
+    {
+      "path": "features/answerSheets.jsx",
+      "desc": "정답표·OMR형 답안지·서술형 채점기준표",
+      "lines": 0,
+      "exports": 0,
+      "imports": 0
+    },
+    {
+      "path": "components/QuestionBankModal.jsx",
+      "desc": "문제 은행·장바구니·시험지 내보내기 창",
+      "lines": 1648,
+      "exports": 1,
+      "imports": 40
+    },
+    {
+      "path": "App.jsx",
+      "desc": "메인 화면(App)",
+      "lines": 3925,
+      "exports": 0,
+      "imports": 75
+    }
+  ]
+}
