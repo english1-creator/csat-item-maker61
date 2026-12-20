@@ -10,8 +10,6 @@ const DRAFT_STORAGE_KEY = "csat_engine_draft_state_v40";
 const UI_PREF_STORAGE_KEY = "csat_engine_ui_prefs_v40";
 const FOLDERS_STORAGE_KEY = "csat_engine_folders_v53";
 const QUEUE_STORAGE_KEY = "csat_engine_multi_queue_v53";
-const GAS_URL_STORAGE_KEY = "csat_engine_gas_webhook_url";
-const GAS_SYNC_PREF_STORAGE_KEY = "csat_engine_gas_sync_prefs_v54";
 
 const DEFAULT_FOLDERS = [
   "기본 보관함",
@@ -525,432 +523,6 @@ function copyTextSafe(text) {
   document.body.removeChild(ta);
   return ok || true;
 }
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   2-B. GOOGLE SHEETS FOLDER SYNC & CSV/TSV UTILITIES
-   - 앱의 각 [보관 폴더] ↔ 구글 스프레드시트의 [개별 시트 탭] 1:1 매핑 양방향 연동
-   ═══════════════════════════════════════════════════════════════════════════ */
-function loadGasWebhookUrl() {
-  try {
-    const raw = localStorage.getItem(GAS_URL_STORAGE_KEY);
-    if (!raw) return "";
-    if (raw.startsWith('"')) {
-      const parsed = JSON.parse(raw);
-      return typeof parsed === "string" ? parsed.trim() : "";
-    }
-    return raw.trim();
-  } catch {
-    return "";
-  }
-}
-
-function saveGasWebhookUrl(url) {
-  try {
-    localStorage.setItem(GAS_URL_STORAGE_KEY, JSON.stringify((url || "").trim()));
-  } catch {
-    // 저장소 예외 무시
-  }
-}
-
-function escapeCsvCell(val) {
-  if (val === null || val === undefined) return '""';
-  let str = String(val).replace(/\r?\n/g, " ").trim();
-  if (/^[=+\-@]/.test(str)) {
-    str = "'" + str;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
-function escapeTsvCell(val) {
-  if (val === null || val === undefined) return "";
-  let str = String(val).replace(/[\t\r\n]+/g, " ").trim();
-  if (/^[=+\-@]/.test(str)) {
-    str = "'" + str;
-  }
-  return str;
-}
-
-const SHEET_EXPORT_HEADERS = [
-  "문항ID",
-  "생성일시",
-  "보관폴더",
-  "출처태그",
-  "학년수준",
-  "유형코드",
-  "유형명",
-  "배점",
-  "난이도지수",
-  "발문",
-  "주어진문장",
-  "출제지문",
-  "요약문",
-  "선택지①",
-  "선택지②",
-  "선택지③",
-  "선택지④",
-  "선택지⑤",
-  "정답",
-  "핵심단서",
-  "상세해설",
-];
-
-function flattenBankItemToRow(item) {
-  const res = item?.result || {};
-  const opts = Array.isArray(res.options) ? res.options : [];
-  const createdStr = item?.createdAt
-    ? new Date(item.createdAt).toLocaleString("ko-KR", { hour12: false })
-    : "";
-  const passageText =
-    item?.type === "ordering" && res.passage_structure
-      ? [
-          res.passage_structure.intro ? `[도입] ${res.passage_structure.intro}` : "",
-          res.passage_structure.A ? `(A) ${res.passage_structure.A}` : "",
-          res.passage_structure.B ? `(B) ${res.passage_structure.B}` : "",
-          res.passage_structure.C ? `(C) ${res.passage_structure.C}` : "",
-        ]
-          .filter(Boolean)
-          .join(" ")
-      : res.modified_passage || item?.passage || "";
-
-  const pts = res.points === 3 ? 3 : 2;
-
-  return [
-    item?.id || "",
-    createdStr,
-    item?.folder || "기본 보관함",
-    (item?.tags || []).join(", "),
-    item?.gradeLabel || `고${item?.grade || 3}`,
-    item?.type || "custom",
-    item?.typeLabel || item?.type || "",
-    pts,
-    res.difficulty_score ?? "",
-    res.question || "",
-    res.insertion_sentence || "",
-    passageText,
-    res.summary_sentence || "",
-    opts[0] || "",
-    opts[1] || "",
-    opts[2] || "",
-    opts[3] || "",
-    opts[4] || "",
-    res.answer || "",
-    res.answer_detail || "",
-    res.explanation || "",
-  ];
-}
-
-function buildCsvFromBankItems(items) {
-  const headerLine = SHEET_EXPORT_HEADERS.map(escapeCsvCell).join(",");
-  const bodyLines = (items || []).map((it) =>
-    flattenBankItemToRow(it).map(escapeCsvCell).join(",")
-  );
-  return "\uFEFF" + [headerLine, ...bodyLines].join("\r\n");
-}
-
-function buildTsvFromBankItems(items) {
-  const headerLine = SHEET_EXPORT_HEADERS.map(escapeTsvCell).join("\t");
-  const bodyLines = (items || []).map((it) =>
-    flattenBankItemToRow(it).map(escapeTsvCell).join("\t")
-  );
-  return [headerLine, ...bodyLines].join("\n");
-}
-
-function validateGasWebhookUrl(url) {
-  const trimmed = (url || "").trim();
-  if (!trimmed) {
-    return "구글 Apps Script 웹 앱 URL을 입력해 주세요.";
-  }
-  if (trimmed.includes("docs.google.com/spreadsheets")) {
-    return "구글 스프레드시트 문서 주소가 입력되었습니다. [확장 프로그램 > Apps Script > 배포 > 웹 앱]에서 발급된 'https://script.google.com/macros/s/.../exec' 주소를 입력해 주세요.";
-  }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/i.test(trimmed)) {
-    return "올바른 Google Apps Script 웹 앱 주소('https://script.google.com/macros/s/.../exec') 형식이 아닙니다.";
-  }
-  return null;
-}
-
-function serializeItemForSheetSync(item) {
-  const row = flattenBankItemToRow(item);
-  return {
-    id: item.id,
-    folder: item.folder || "기본 보관함",
-    rowValues: [...row, JSON.stringify(item)],
-  };
-}
-
-function reconstructItemFromSheetRow(rowObj) {
-  let base = null;
-  if (rowObj.rawJson) {
-    try {
-      base = JSON.parse(rowObj.rawJson);
-    } catch {
-      base = null;
-    }
-  }
-
-  const folderName = sanitizeInputText(rowObj.folder || base?.folder || "기본 보관함", 40).trim() || "기본 보관함";
-  const tags = rowObj.tags !== undefined ? parseTagList(rowObj.tags) : base?.tags || [];
-  const typeCode = sanitizeInputText(rowObj.type || base?.type || "topic", 30).trim() || "topic";
-  const preset = STEM_PRESETS.find((p) => p.type === typeCode);
-  const typeLabel = rowObj.typeLabel || base?.typeLabel || preset?.label || typeCode;
-  const pts = Number(rowObj.points) === 3 ? 3 : Number(rowObj.points) === 2 ? 2 : base?.result?.points || 2;
-
-  const sheetOpts = Array.isArray(rowObj.options)
-    ? rowObj.options.map((o) => String(o ?? "").trim()).filter(Boolean)
-    : [];
-
-  const mergedResult = {
-    ...(base?.result || { is_suitable: true }),
-    is_suitable: true,
-    question: rowObj.question || base?.result?.question || preset?.value || "",
-    insertion_sentence:
-      rowObj.insertionSentence !== undefined && rowObj.insertionSentence !== ""
-        ? rowObj.insertionSentence
-        : base?.result?.insertion_sentence || null,
-    modified_passage:
-      typeCode === "ordering"
-        ? base?.result?.modified_passage || null
-        : rowObj.passageText || base?.result?.modified_passage || base?.passage || "",
-    summary_sentence:
-      rowObj.summarySentence !== undefined && rowObj.summarySentence !== ""
-        ? rowObj.summarySentence
-        : base?.result?.summary_sentence || null,
-    options: sheetOpts.length === 5 ? sheetOpts : base?.result?.options || ["①", "②", "③", "④", "⑤"],
-    answer: rowObj.answer || base?.result?.answer || "①",
-    answer_detail:
-      rowObj.answerDetail !== undefined && rowObj.answerDetail !== ""
-        ? rowObj.answerDetail
-        : base?.result?.answer_detail || null,
-    explanation:
-      rowObj.explanation !== undefined && rowObj.explanation !== ""
-        ? rowObj.explanation
-        : base?.result?.explanation || "",
-    points: pts,
-  };
-
-  return {
-    ...(base || {}),
-    id: rowObj.id || base?.id || `q_sheet_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    createdAt: base?.createdAt || Date.now(),
-    type: typeCode,
-    typeLabel,
-    grade: base?.grade || (String(rowObj.gradeLabel || "").includes("1") ? 1 : String(rowObj.gradeLabel || "").includes("2") ? 2 : 3),
-    gradeLabel: rowObj.gradeLabel || base?.gradeLabel || "고3 수능 수준",
-    folder: folderName,
-    tags,
-    passage: base?.passage || rowObj.passageText || "",
-    result: mergedResult,
-  };
-}
-
-async function callGasWebhook(gasUrl, payloadObject, timeoutMs = 25000) {
-  const urlErr = validateGasWebhookUrl(gasUrl);
-  if (urlErr) throw new Error(urlErr);
-  if (isArtifactSandbox()) {
-    throw new Error(
-      "Claude 아티팩트에서는 외부 서버(Apps Script) 연결이 보안상 차단됩니다. 아래 '바로 쓰는 내보내기'(복사·CSV)를 이용해 주세요."
-    );
-  }
-
-  const controller = new AbortController();
-  const timerId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    // CORS Preflight(OPTIONS) 차단을 피하기 위해 text/plain Simple Request 사용
-    const res = await fetch(gasUrl.trim(), {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payloadObject),
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    clearTimeout(timerId);
-    if (!res.ok) {
-      throw new Error(`구글 시트 웹앱 응답 오류 (HTTP ${res.status})`);
-    }
-    const text = await res.text();
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error("구글 시트 웹앱이 JSON 대신 HTML 페이지를 반환했습니다. 배포 시 액세스 권한을 '모든 사용자(Anyone)'로 설정했는지 확인해 주세요.");
-    }
-    if (!parsed.ok) {
-      throw new Error(parsed.error || "구글 시트 동기화 처리 중 오류가 발생했습니다.");
-    }
-    return parsed;
-  } catch (err) {
-    clearTimeout(timerId);
-    if (err.name === "AbortError") {
-      throw new Error("구글 시트 응답 시간이 초과되었습니다(25초).");
-    }
-    throw err;
-  }
-}
-
-const GAS_FOLDER_SYNC_CODE = [
-  "/**",
-  " * CSAT 문항 제작 엔진 v5.2 — 보관 폴더 ↔ 구글 시트 탭 1:1 양방향 연동 스크립트",
-  " * [설치 방법]",
-  " * 1. 새 구글 스프레드시트 열기 -> 상단 메뉴 [확장 프로그램] > [Apps Script] 클릭",
-  " * 2. 기존 코드를 모두 지우고 이 코드를 붙여넣은 뒤 저장(Ctrl+S)",
-  " * 3. 우측 상단 [배포] > [새 배포] -> 유형: [웹 앱], 다음 사용자로 실행: [나], 액세스 권한: [모든 사용자] 선택 후 배포",
-  " * 4. 발급된 웹 앱 URL(https://script.google.com/macros/s/.../exec)을 앱에 붙여넣으면 완료!",
-  " */",
-  "var HEADERS = [",
-  '  "문항ID", "생성일시", "보관폴더", "출처태그", "학년수준", "유형코드", "유형명",',
-  '  "배점", "난이도지수", "발문", "주어진문장", "출제지문", "요약문",',
-  '  "선택지①", "선택지②", "선택지③", "선택지④", "선택지⑤",',
-  '  "정답", "핵심단서", "상세해설", "원본JSON"',
-  "];",
-  "",
-  "function sanitizeTabName(name) {",
-  '  var clean = String(name || "기본 보관함").replace(/[\\\\/?*:\\[\\]]/g, "_").trim();',
-  '  return clean ? clean.slice(0, 80) : "기본 보관함";',
-  "}",
-  "",
-  "function ensureFolderSheet(ss, folderName) {",
-  "  var tabName = sanitizeTabName(folderName);",
-  "  var sheet = ss.getSheetByName(tabName);",
-  "  if (!sheet) {",
-  "    sheet = ss.insertSheet(tabName);",
-  "  }",
-  "  if (sheet.getLastRow() === 0 || sheet.getRange(1, 1).getValue() !== HEADERS[0]) {",
-  "    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);",
-  "    sheet.getRange(1, 1, 1, HEADERS.length)",
-  '      .setFontWeight("bold")',
-  '      .setBackground("#1e1b4b")',
-  '      .setFontColor("#ffffff");',
-  "    sheet.setFrozenRows(1);",
-  "  }",
-  "  return sheet;",
-  "}",
-  "",
-  "function jsonResponse(obj) {",
-  "  return ContentService.createTextOutput(JSON.stringify(obj))",
-  "    .setMimeType(ContentService.MimeType.JSON);",
-  "}",
-  "",
-  "function doGet(e) {",
-  "  var ss = SpreadsheetApp.getActiveSpreadsheet();",
-  "  return jsonResponse({ ok: true, spreadsheetName: ss.getName(), message: 'CSAT Folder Sync Active' });",
-  "}",
-  "",
-  "function doPost(e) {",
-  "  var lock = LockService.getScriptLock();",
-  "  lock.waitLock(15000);",
-  "  try {",
-  "    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');",
-  "    var action = body.action || 'ping';",
-  "    var ss = SpreadsheetApp.getActiveSpreadsheet();",
-  "",
-  "    if (action === 'ping') {",
-  "      var tabs = ss.getSheets()",
-  "        .filter(function(sh) { return sh.getLastRow() >= 1 && sh.getRange(1, 1).getValue() === HEADERS[0]; })",
-  "        .map(function(sh) { return { name: sh.getName(), count: Math.max(0, sh.getLastRow() - 1) }; });",
-  "      return jsonResponse({ ok: true, spreadsheetName: ss.getName(), tabs: tabs });",
-  "    }",
-  "",
-  "    if (action === 'push') {",
-  "      var folders = body.folders || [];",
-  "      var items = body.items || [];",
-  "      var grouped = {};",
-  "      folders.forEach(function(f) { grouped[sanitizeTabName(f)] = []; });",
-  "      items.forEach(function(it) {",
-  "        var f = sanitizeTabName(it.folder || '기본 보관함');",
-  "        if (!grouped[f]) grouped[f] = [];",
-  "        grouped[f].push(it);",
-  "      });",
-  "",
-  "      var updatedCount = 0;",
-  "      var insertedCount = 0;",
-  "      Object.keys(grouped).forEach(function(tabName) {",
-  "        var sheet = ensureFolderSheet(ss, tabName);",
-  "        var list = grouped[tabName];",
-  "        if (!list || list.length === 0) return;",
-  "        var lastRow = sheet.getLastRow();",
-  "        var idMap = {};",
-  "        if (lastRow >= 2) {",
-  "          var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();",
-  "          for (var i = 0; i < ids.length; i++) {",
-  "            if (ids[i][0]) idMap[String(ids[i][0])] = i + 2;",
-  "          }",
-  "        }",
-  "        var newRows = [];",
-  "        list.forEach(function(entry) {",
-  "          var rowVals = entry.rowValues || [];",
-  "          while (rowVals.length < HEADERS.length) rowVals.push('');",
-  "          rowVals[2] = tabName;",
-  "          var existingRow = idMap[String(entry.id)];",
-  "          if (existingRow) {",
-  "            sheet.getRange(existingRow, 1, 1, HEADERS.length).setValues([rowVals.slice(0, HEADERS.length)]);",
-  "            updatedCount++;",
-  "          } else {",
-  "            newRows.push(rowVals.slice(0, HEADERS.length));",
-  "            insertedCount++;",
-  "          }",
-  "        });",
-  "        if (newRows.length > 0) {",
-  "          sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, HEADERS.length).setValues(newRows);",
-  "        }",
-  "      });",
-  "      return jsonResponse({",
-  "        ok: true,",
-  "        spreadsheetName: ss.getName(),",
-  "        insertedCount: insertedCount,",
-  "        updatedCount: updatedCount",
-  "      });",
-  "    }",
-  "",
-  "    if (action === 'pull') {",
-  "      var targetFolder = body.targetFolder || 'all';",
-  "      var pulledFolders = [];",
-  "      var pulledRows = [];",
-  "      ss.getSheets().forEach(function(sh) {",
-  "        if (sh.getLastRow() < 1) return;",
-  "        if (sh.getRange(1, 1).getValue() !== HEADERS[0]) return;",
-  "        var tabName = sh.getName();",
-  "        pulledFolders.push(tabName);",
-  "        if (targetFolder !== 'all' && tabName !== sanitizeTabName(targetFolder)) return;",
-  "        if (sh.getLastRow() < 2) return;",
-  "        var values = sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues();",
-  "        values.forEach(function(r) {",
-  "          if (!r[0] && !r[9] && !r[11]) return;",
-  "          pulledRows.push({",
-  "            id: String(r[0] || ''),",
-  "            folder: tabName,",
-  "            tags: String(r[3] || ''),",
-  "            gradeLabel: String(r[4] || ''),",
-  "            type: String(r[5] || ''),",
-  "            typeLabel: String(r[6] || ''),",
-  "            points: r[7],",
-  "            question: String(r[9] || ''),",
-  "            insertionSentence: String(r[10] || ''),",
-  "            passageText: String(r[11] || ''),",
-  "            summarySentence: String(r[12] || ''),",
-  "            options: [r[13], r[14], r[15], r[16], r[17]],",
-  "            answer: String(r[18] || ''),",
-  "            answerDetail: String(r[19] || ''),",
-  "            explanation: String(r[20] || ''),",
-  "            rawJson: String(r[21] || '')",
-  "          });",
-  "        });",
-  "      });",
-  "      return jsonResponse({",
-  "        ok: true,",
-  "        spreadsheetName: ss.getName(),",
-  "        folders: pulledFolders,",
-  "        rows: pulledRows",
-  "      });",
-  "    }",
-  "",
-  "    return jsonResponse({ ok: false, error: '알 수 없는 action 요청입니다: ' + action });",
-  "  } catch (err) {",
-  "    return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });",
-  "  } finally {",
-  "    lock.releaseLock();",
-  "  }",
-  "}",
-].join("\n");
 
 /* ═══════════════════════════════════════════════════════════════════════════
    3. CSAT STEM PRESETS (16종 표준 유형 + 직접 입력)
@@ -6385,572 +5957,6 @@ async function buildInfosheetHwpxBlob(spec) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   A7. 품질 점검(회귀 평가)
-   - 정답을 아는 문항(기출 등)을 블라인드 수험생 AI에게 풀려 정답 일치율을 잰다.
-   - 선택: 같은 지문·유형으로 새 문항을 만들어 형식 오류율과 자기 일치율을 잰다.
-   - 모델·프롬프트를 바꿀 때마다 같은 평가 세트로 돌려 결과를 비교한다.
-   ═══════════════════════════════════════════════════════════════════════════ */
-const EVAL_SET_STORAGE_KEY = "csat_engine_eval_set_v56";
-const EVAL_RUNS_STORAGE_KEY = "csat_engine_eval_runs_v56";
-const EVAL_MAX_CASES = 30;
-const EVAL_MAX_RUNS = 30;
-
-const EVAL_TEMPLATE = {
-  설명: "cases 배열에 정답을 아는 문항을 넣으세요(기출·학평·교재 등). type은 아래 유형 코드 중 하나, answer는 1~5 또는 ①~⑤.",
-  유형코드: STEM_PRESETS.map((p) => `${p.type}=${p.label}`).join(", "),
-  cases: [
-    {
-      name: "예시 1 (직접 만든 연습 문항)",
-      type: "topic",
-      question: "다음 글의 주제로 가장 적절한 것은?",
-      passage:
-        "Many students believe that rereading a textbook is the best way to prepare for an exam. However, studies show that testing yourself is far more effective. When learners try to recall information without looking at their notes, they strengthen the memory paths they will need later. Rereading, by contrast, creates a feeling of familiarity that is easily mistaken for real understanding. Teachers can therefore help students most by giving frequent low-stakes quizzes rather than more review sheets.",
-      options: [
-        "why self-testing improves learning more than rereading",
-        "the history of textbooks in modern schools",
-        "the stress students feel before final exams",
-        "how teachers design review sheets",
-        "the role of familiarity in building friendships",
-      ],
-      answer: 1,
-      insertion_sentence: "",
-      summary_sentence: "",
-    },
-  ],
-};
-
-function parseEvalAnswer(v) {
-  if (typeof v === "number" && v >= 1 && v <= 5) return Math.round(v);
-  const s = String(v ?? "").trim();
-  const circle = CIRCLE_NUMS.indexOf(s.charAt(0));
-  if (circle !== -1) return circle + 1;
-  const n = parseInt(s, 10);
-  return n >= 1 && n <= 5 ? n : null;
-}
-
-function normalizeEvalCase(raw, i) {
-  if (!raw || typeof raw !== "object") return { error: `${i + 1}번: 객체가 아닙니다.` };
-  const type = String(raw.type || "").trim();
-  const preset = STEM_PRESETS.find((p) => p.type === type);
-  const options = Array.isArray(raw.options) ? raw.options.map((o) => stripLeadingChoicePrefix(String(o)) || String(o)) : [];
-  const answer = parseEvalAnswer(raw.answer);
-  const passage = String(raw.passage || raw.modified_passage || "").trim();
-  const ps = raw.passage_structure && typeof raw.passage_structure === "object" ? raw.passage_structure : null;
-  if (!preset) return { error: `${i + 1}번: 알 수 없는 유형 코드 '${type}'` };
-  if (!passage && !ps) return { error: `${i + 1}번: 지문(passage)이 없습니다.` };
-  if (options.length !== 5) return { error: `${i + 1}번: 선택지가 5개가 아닙니다(${options.length}개).` };
-  if (!answer) return { error: `${i + 1}번: 정답(answer)을 1~5 또는 ①~⑤로 적어 주세요.` };
-  return {
-    case: {
-      id: `ev_${i}_${Math.abs(hashString(passage.slice(0, 200) + type))}`,
-      name: String(raw.name || `${i + 1}번 ${preset.label}`).slice(0, 80),
-      type,
-      question: String(raw.question || preset.value),
-      passage,
-      options,
-      answer,
-      insertion_sentence: String(raw.insertion_sentence || ""),
-      summary_sentence: String(raw.summary_sentence || ""),
-      passage_structure: ps,
-    },
-  };
-}
-
-function hashString(s) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  return h;
-}
-
-function bankItemToEvalRaw(item) {
-  const r = item?.result || {};
-  return {
-    name: `[은행] ${(item?.typeLabel || item?.type || "").toString()} ${(r.question || "").slice(0, 24)}`,
-    type: item?.type,
-    question: r.question,
-    passage: r.modified_passage || item?.passage || "",
-    options: r.options,
-    answer: resolveAnswerIndex(r.options || [], r.answer) + 1,
-    insertion_sentence: r.insertion_sentence,
-    summary_sentence: r.summary_sentence,
-    passage_structure: r.passage_structure,
-  };
-}
-
-function summarizeEvalRows(rows, withGen) {
-  const done = rows.filter((r) => r.solve);
-  const correct = done.filter((r) => r.solve.ok).length;
-  const conf = done.filter((r) => typeof r.solve.confidence === "number");
-  const gen = rows.filter((r) => r.gen);
-  const genErr = gen.filter((r) => !r.gen.ok).length;
-  const genSolved = gen.filter((r) => r.gen.ok && r.gen.selfMatch !== null);
-  const genMatch = genSolved.filter((r) => r.gen.selfMatch).length;
-  const secs = rows.filter((r) => r.ms).map((r) => r.ms / 1000);
-  const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
-  return {
-    total: rows.length,
-    solved: done.length,
-    accuracy: pct(correct, done.length),
-    correct,
-    avgConfidence: conf.length ? Math.round(conf.reduce((s, r) => s + r.solve.confidence, 0) / conf.length) : null,
-    ambiguity: done.filter((r) => r.solve.ambiguous).length,
-    withGen,
-    genTotal: gen.length,
-    genErrorRate: withGen ? pct(genErr, gen.length) : null,
-    genSelfMatch: withGen ? pct(genMatch, genSolved.length) : null,
-    avgSec: secs.length ? Math.round((secs.reduce((a, b) => a + b, 0) / secs.length) * 10) / 10 : null,
-  };
-}
-
-function EvalModal({ isOpen, onClose, questionBank, requestBlindSolverAPI, requestSingleQuestionAPI, showToast }) {
-  const [cases, setCases] = useState(() => {
-    const saved = safeLoadStorage(EVAL_SET_STORAGE_KEY, []);
-    return Array.isArray(saved) ? saved : [];
-  });
-  const [runs, setRuns] = useState(() => {
-    const saved = safeLoadStorage(EVAL_RUNS_STORAGE_KEY, []);
-    return Array.isArray(saved) ? saved : [];
-  });
-  const [pasteText, setPasteText] = useState("");
-  const [importErrors, setImportErrors] = useState([]);
-  const [withGen, setWithGen] = useState(false);
-  const [rows, setRows] = useState([]);
-  const [running, setRunning] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [bankCount, setBankCount] = useState(10);
-  const abortRef = useRef(null);
-
-  useEffect(() => {
-    safeSaveStorage(EVAL_SET_STORAGE_KEY, cases);
-  }, [cases]);
-  useEffect(() => {
-    safeSaveStorage(EVAL_RUNS_STORAGE_KEY, runs);
-  }, [runs]);
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  if (!isOpen) return null;
-
-  const callsPerCase = withGen ? 3 : 1;
-  const summary = rows.length ? summarizeEvalRows(rows, withGen) : null;
-
-  const importRawList = (list, mode) => {
-    const errs = [];
-    const ok = [];
-    list.forEach((raw, i) => {
-      const r = normalizeEvalCase(raw, i);
-      if (r.error) errs.push(r.error);
-      else ok.push(r.case);
-    });
-    setImportErrors(errs);
-    if (ok.length === 0) {
-      showToast("가져올 수 있는 문항이 없습니다. 아래 오류를 확인해 주세요.");
-      return;
-    }
-    setCases((prev) => {
-      const base = mode === "replace" ? [] : prev;
-      const ids = new Set(base.map((c) => c.id));
-      const merged = [...base, ...ok.filter((c) => !ids.has(c.id))];
-      if (merged.length > EVAL_MAX_CASES) showToast(`평가 세트는 최대 ${EVAL_MAX_CASES}문항까지 저장합니다.`);
-      return merged.slice(0, EVAL_MAX_CASES);
-    });
-    setRows([]);
-    showToast(`평가 문항 ${ok.length}개를 불러왔습니다.${errs.length ? ` (${errs.length}개 제외)` : ""}`);
-  };
-
-  const handleImportJson = (text) => {
-    const parsed = tryLooseJsonParse(text) ?? (() => {
-      try {
-        return JSON.parse(text);
-      } catch {
-        return null;
-      }
-    })();
-    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.cases) ? parsed.cases : null;
-    if (!list) {
-      setImportErrors(["JSON 형식이 아니거나 cases 배열이 없습니다. '양식 내려받기'로 형식을 확인해 주세요."]);
-      return;
-    }
-    importRawList(list, "append");
-    setPasteText("");
-  };
-
-  const handleFile = async (file) => {
-    if (!file) return;
-    try {
-      handleImportJson(await file.text());
-    } catch {
-      showToast("파일을 읽지 못했습니다.");
-    }
-  };
-
-  const handleFromBank = () => {
-    const usable = (questionBank || []).filter((it) => it?.result?.options?.length === 5 && it?.type);
-    if (usable.length === 0) {
-      showToast("문제 은행에 평가에 쓸 수 있는 문항이 없습니다.");
-      return;
-    }
-    importRawList(usable.slice(0, Math.max(1, Math.min(EVAL_MAX_CASES, bankCount))).map(bankItemToEvalRaw), "append");
-  };
-
-  const runEval = async () => {
-    setConfirming(false);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const statsBefore = { ...AI_CALL_STATS };
-    const startedAt = Date.now();
-    const work = cases.map((c) => ({ id: c.id, name: c.name, type: c.type, answer: c.answer, status: "pending" }));
-    setRows(work);
-    setRunning(true);
-    const update = (i, patch) => {
-      work[i] = { ...work[i], ...patch };
-      setRows([...work]);
-    };
-
-    for (let i = 0; i < cases.length; i++) {
-      if (controller.signal.aborted) break;
-      const c = cases[i];
-      const t0 = Date.now();
-      update(i, { status: "running" });
-      try {
-        const draft = {
-          question: c.question,
-          modified_passage: c.passage,
-          options: c.options,
-          insertion_sentence: c.insertion_sentence,
-          summary_sentence: c.summary_sentence,
-          passage_structure: c.passage_structure,
-        };
-        const sol = await requestBlindSolverAPI(c.type, c.passage, draft, controller.signal);
-        const picked = Number(sol?.selected_option_number) || null;
-        update(i, {
-          solve: {
-            picked,
-            ok: picked === c.answer,
-            confidence: Number.isFinite(Number(sol?.confidence_score)) ? Number(sol.confidence_score) : null,
-            ambiguous: !!sol?.has_ambiguity,
-          },
-        });
-
-        if (withGen && !controller.signal.aborted) {
-          const preset = STEM_PRESETS.find((p) => p.type === c.type);
-          try {
-            const gen = await requestSingleQuestionAPI(c.type, preset?.value || c.question, c.passage, controller.signal);
-            const issues = gen && gen.is_suitable !== false ? validateQuestionStructure(gen, c.type) : ["부적합 판정"];
-            let selfMatch = null;
-            if (issues.length === 0) {
-              const genSol = await requestBlindSolverAPI(c.type, c.passage, gen, controller.signal);
-              selfMatch = Number(genSol?.selected_option_number) === resolveAnswerIndex(gen.options, gen.answer) + 1;
-            }
-            update(i, { gen: { ok: issues.length === 0, issues, selfMatch } });
-          } catch (err) {
-            if (controller.signal.aborted) throw err;
-            update(i, { gen: { ok: false, issues: [err.message || "생성 실패"], selfMatch: null } });
-          }
-        }
-        update(i, { status: "done", ms: Date.now() - t0 });
-      } catch (err) {
-        if (controller.signal.aborted) {
-          update(i, { status: "cancelled" });
-          break;
-        }
-        update(i, { status: "error", error: err.message || "오류", ms: Date.now() - t0 });
-        if (/한도|권한|로그인|사용할 수 없습니다/.test(err.message || "")) {
-          showToast(`평가를 멈췄습니다: ${err.message}`);
-          break;
-        }
-      }
-    }
-
-    setRunning(false);
-    abortRef.current = null;
-    const s = summarizeEvalRows(work, withGen);
-    if (s.solved > 0) {
-      const run = {
-        at: Date.now(),
-        cases: cases.length,
-        tiers: { ...AI_STAGE_TIERS },
-        repairs: AI_CALL_STATS.repairs - statsBefore.repairs,
-        localFixes: AI_CALL_STATS.localFixes - statsBefore.localFixes,
-        calls: AI_CALL_STATS.calls - statsBefore.calls,
-        minutes: Math.round((Date.now() - startedAt) / 6000) / 10,
-        ...s,
-      };
-      setRuns((prev) => [run, ...prev].slice(0, EVAL_MAX_RUNS));
-      showToast(`품질 점검 완료: 정답 일치율 ${s.accuracy}% (${s.correct}/${s.solved})`);
-    }
-  };
-
-  const exportCsv = () => {
-    const head = ["번호", "이름", "유형", "정답", "AI 풀이", "일치", "확신도", "모호성", "생성 형식", "생성 문항 자기 일치", "소요(초)", "오류"];
-    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = rows.map((r, i) =>
-      [
-        i + 1,
-        r.name,
-        r.type,
-        r.answer,
-        r.solve?.picked ?? "",
-        r.solve ? (r.solve.ok ? "O" : "X") : "",
-        r.solve?.confidence ?? "",
-        r.solve?.ambiguous ? "있음" : "",
-        r.gen ? (r.gen.ok ? "정상" : `오류: ${r.gen.issues.join(" / ")}`) : "",
-        r.gen?.selfMatch === null || r.gen?.selfMatch === undefined ? "" : r.gen.selfMatch ? "O" : "X",
-        r.ms ? (r.ms / 1000).toFixed(1) : "",
-        r.error || "",
-      ]
-        .map(esc)
-        .join(",")
-    );
-    saveBlobFile(
-      new Blob(["\uFEFF" + [head.map(esc).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" }),
-      `CSAT_품질점검_${new Date().toISOString().slice(0, 10)}.csv`,
-      "품질 점검 결과(.csv)를 저장했습니다."
-    );
-  };
-
-  const fmtPct = (v) => (v === null || v === undefined ? "–" : `${v}%`);
-  const statusText = { pending: "대기", running: "진행 중", done: "완료", error: "오류", cancelled: "취소" };
-
-  return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="품질 점검">
-      <div className="w-full max-w-5xl rounded-2xl border border-slate-700 bg-slate-950 text-slate-200 shadow-2xl">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
-          <div>
-            <h2 className="m-0 text-base font-black text-white">🧪 품질 점검 (회귀 평가)</h2>
-            <p className="m-0 mt-1 text-[11px] text-slate-400">
-              정답을 아는 문항으로 AI 검증 단계의 정확도를 잽니다. 모델·프롬프트를 바꾼 뒤 같은 세트로 다시 돌려 비교하세요.
-            </p>
-          </div>
-          <button type="button" onClick={onClose} disabled={running} className="rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 disabled:opacity-40 cursor-pointer">
-            닫기
-          </button>
-        </div>
-
-        <div className="grid gap-4 p-5 lg:grid-cols-[1fr_1.4fr]">
-          <section className="space-y-3">
-            <h3 className="m-0 text-xs font-extrabold text-teal-300">① 평가 세트 ({cases.length}문항 / 최대 {EVAL_MAX_CASES})</h3>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  saveBlobFile(
-                    new Blob([JSON.stringify(EVAL_TEMPLATE, null, 2)], { type: "application/json;charset=utf-8" }),
-                    "CSAT_품질점검_양식.json",
-                    "평가 세트 양식(.json)을 저장했습니다. 기출 문항을 채워 불러오세요."
-                  )
-                }
-                className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer"
-              >
-                ⬇️ 양식 내려받기
-              </button>
-              <label className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer">
-                📂 JSON 파일 불러오기
-                <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} disabled={running} />
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setCases([]);
-                  setRows([]);
-                }}
-                disabled={running || cases.length === 0}
-                className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-rose-500/40 text-rose-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
-              >
-                비우기
-              </button>
-            </div>
-            <div className="flex items-center gap-2 text-[11px]">
-              <label htmlFor="eval-bank-count" className="font-bold text-slate-300">문제 은행 최근</label>
-              <input
-                id="eval-bank-count"
-                type="number"
-                min={1}
-                max={EVAL_MAX_CASES}
-                value={bankCount}
-                onChange={(e) => setBankCount(Number(e.target.value) || 1)}
-                className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white"
-              />
-              <button type="button" onClick={handleFromBank} disabled={running} className="rounded-lg px-2.5 py-1.5 font-bold bg-purple-500/20 text-purple-200 border border-purple-400/35 hover:bg-purple-500/30 disabled:opacity-40 cursor-pointer">
-                개 가져오기
-              </button>
-            </div>
-            <p className="m-0 text-[10px] leading-relaxed text-slate-500">
-              문제 은행 문항은 AI가 만든 정답 기준이라 '자기 일치' 점검입니다. 정확도를 제대로 재려면 기출처럼 정답이 확정된 문항을 쓰세요.
-            </p>
-            <label htmlFor="eval-paste" className="block text-[11px] font-bold text-slate-300">
-              JSON 붙여넣기
-            </label>
-            <textarea
-              id="eval-paste"
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              rows={4}
-              placeholder='{"cases":[{"type":"topic","passage":"...","options":["..."],"answer":3}]}'
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[11px] text-white"
-            />
-            <button type="button" onClick={() => handleImportJson(pasteText)} disabled={running || !pasteText.trim()} className="rounded-lg px-3 py-1.5 text-[11px] font-bold bg-teal-500/20 text-teal-200 border border-teal-400/40 hover:bg-teal-500/30 disabled:opacity-40 cursor-pointer">
-              붙여넣은 JSON 추가
-            </button>
-            {importErrors.length > 0 && (
-              <ul className="m-0 max-h-24 overflow-auto rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 pl-5 text-[10px] text-rose-200">
-                {importErrors.map((e, i) => (
-                  <li key={i}>{e}</li>
-                ))}
-              </ul>
-            )}
-            {cases.length > 0 && (
-              <ul className="m-0 max-h-40 overflow-auto rounded-lg border border-slate-800 p-2 pl-5 text-[11px] text-slate-300">
-                {cases.map((c) => (
-                  <li key={c.id}>
-                    {c.name} · <span className="text-slate-500">{c.type} · 정답 {CIRCLE_NUMS[c.answer - 1]}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <h3 className="m-0 pt-2 text-xs font-extrabold text-teal-300">② 실행</h3>
-            <label className="flex items-start gap-2 text-[11px] font-bold text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={withGen} onChange={(e) => setWithGen(e.target.checked)} disabled={running} className="mt-0.5" />
-              <span>
-                생성 형식 점검도 함께 (같은 지문·유형으로 새 문항 생성 → 구조 검사 → 블라인드 풀이 자기 일치)
-              </span>
-            </label>
-            <p className="m-0 text-[11px] font-bold text-cyan-300">
-              예상 Claude 호출: 약 {cases.length * callsPerCase}회 (문항당 {callsPerCase}회, 형식 수리 시 추가) · 본인 한도에서 차감
-            </p>
-            {!running && !confirming && (
-              <button type="button" onClick={() => setConfirming(true)} disabled={cases.length === 0} className="w-full rounded-xl py-2.5 text-xs font-black text-slate-950 bg-gradient-to-r from-cyan-400 to-teal-400 hover:brightness-105 disabled:opacity-40 cursor-pointer">
-                ▶ 품질 점검 시작
-              </button>
-            )}
-            {confirming && (
-              <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-100">
-                <p className="m-0">
-                  {cases.length}문항을 점검합니다. Claude 호출 약 {cases.length * callsPerCase}회가 사용되고, 문항당 1~3분 걸릴 수 있습니다. 진행할까요?
-                </p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={runEval} className="rounded-lg px-3 py-1.5 font-black bg-amber-400 text-slate-950 cursor-pointer">
-                    시작
-                  </button>
-                  <button type="button" onClick={() => setConfirming(false)} className="rounded-lg px-3 py-1.5 font-bold bg-slate-800 cursor-pointer">
-                    취소
-                  </button>
-                </div>
-              </div>
-            )}
-            {running && (
-              <button type="button" onClick={() => abortRef.current?.abort()} className="w-full rounded-xl py-2.5 text-xs font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 cursor-pointer">
-                ■ 점검 중지
-              </button>
-            )}
-          </section>
-
-          <section className="space-y-3 min-w-0">
-            <h3 className="m-0 text-xs font-extrabold text-teal-300">③ 결과</h3>
-            {summary && (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[
-                  ["정답 일치율", fmtPct(summary.accuracy), `${summary.correct}/${summary.solved}`],
-                  ["평균 확신도", summary.avgConfidence === null ? "–" : `${summary.avgConfidence}%`, `모호성 보고 ${summary.ambiguity}건`],
-                  ["생성 형식 오류율", withGen ? fmtPct(summary.genErrorRate) : "–", withGen ? `${summary.genTotal}문항 생성` : "꺼짐"],
-                  ["생성 문항 자기 일치", withGen ? fmtPct(summary.genSelfMatch) : "–", summary.avgSec === null ? "" : `평균 ${summary.avgSec}초/문항`],
-                ].map(([k, v, sub]) => (
-                  <div key={k} className="rounded-xl border border-slate-800 bg-slate-900 p-2.5">
-                    <div className="text-[10px] font-bold text-slate-400">{k}</div>
-                    <div className="text-lg font-black text-white tabular-nums">{v}</div>
-                    <div className="text-[10px] text-slate-500">{sub}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {rows.length > 0 ? (
-              <div className="max-h-72 overflow-auto rounded-xl border border-slate-800">
-                <table className="w-full border-collapse text-[11px]">
-                  <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                    <tr>
-                      {["#", "문항", "정답", "AI", "확신도", "생성", "상태"].map((h) => (
-                        <th key={h} className="px-2 py-1.5 text-left font-bold">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r, i) => (
-                      <tr key={r.id} className="border-t border-slate-800">
-                        <td className="px-2 py-1.5 text-slate-500">{i + 1}</td>
-                        <td className="px-2 py-1.5 max-w-[220px] truncate" title={r.name}>
-                          {r.name}
-                        </td>
-                        <td className="px-2 py-1.5">{CIRCLE_NUMS[r.answer - 1]}</td>
-                        <td className={`px-2 py-1.5 font-black ${r.solve ? (r.solve.ok ? "text-emerald-300" : "text-rose-300") : "text-slate-500"}`}>
-                          {r.solve?.picked ? `${CIRCLE_NUMS[r.solve.picked - 1] || r.solve.picked} ${r.solve.ok ? "✓" : "✗"}` : "–"}
-                        </td>
-                        <td className="px-2 py-1.5 tabular-nums">{r.solve?.confidence ?? "–"}</td>
-                        <td className="px-2 py-1.5" title={r.gen?.issues?.join(" / ") || ""}>
-                          {r.gen ? (r.gen.ok ? (r.gen.selfMatch ? "정상·일치" : r.gen.selfMatch === false ? "정상·불일치" : "정상") : "형식 오류") : "–"}
-                        </td>
-                        <td className="px-2 py-1.5 text-slate-400" title={r.error || ""}>
-                          {statusText[r.status] || r.status}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="m-0 rounded-xl border border-dashed border-slate-800 p-4 text-center text-[11px] text-slate-500">
-                평가 세트를 불러온 뒤 점검을 시작하세요.
-              </p>
-            )}
-            {rows.length > 0 && !running && (
-              <button type="button" onClick={exportCsv} className="rounded-lg px-3 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer">
-                ⬇️ 결과 CSV 저장
-              </button>
-            )}
-
-            <h3 className="m-0 pt-2 text-xs font-extrabold text-teal-300">④ 이전 점검 기록 (이 브라우저, 최근 {EVAL_MAX_RUNS}회)</h3>
-            {runs.length === 0 ? (
-              <p className="m-0 text-[11px] text-slate-500">아직 기록이 없습니다.</p>
-            ) : (
-              <div className="max-h-56 overflow-auto rounded-xl border border-slate-800">
-                <table className="w-full border-collapse text-[11px]">
-                  <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                    <tr>
-                      {["일시", "문항", "정답 일치", "형식 오류", "자기 일치", "형식 수리", "호출", "모델(초안/풀이)"].map((h) => (
-                        <th key={h} className="px-2 py-1.5 text-left font-bold">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {runs.map((r) => (
-                      <tr key={r.at} className="border-t border-slate-800">
-                        <td className="px-2 py-1.5 whitespace-nowrap">{new Date(r.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
-                        <td className="px-2 py-1.5">{r.solved}/{r.cases}</td>
-                        <td className="px-2 py-1.5 font-black text-white">{fmtPct(r.accuracy)}</td>
-                        <td className="px-2 py-1.5">{r.withGen ? fmtPct(r.genErrorRate) : "–"}</td>
-                        <td className="px-2 py-1.5">{r.withGen ? fmtPct(r.genSelfMatch) : "–"}</td>
-                        <td className="px-2 py-1.5">{r.repairs}</td>
-                        <td className="px-2 py-1.5">{r.calls}</td>
-                        <td className="px-2 py-1.5 text-slate-400">
-                          {r.tiers?.draft}/{r.tiers?.solver}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
    C2. 실측 난이도 (시험 후 정답률·변별도 → 문제 은행 저장 → 다음 출제 보정)
    변별도 해석 기준: Ebel(1965) — 0.40 이상 매우 양호, 0.30~0.39 양호, 0.20~0.29 수정 검토, 0.19 이하 개선 필요
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -9032,21 +8038,13 @@ function QuestionBankModal({
   onToggleIncludeSolution,
   continuousColumnFlow = true,
   onToggleContinuousColumnFlow,
-  gasWebhookUrl = "",
-  onSaveGasWebhookUrl,
-  gasAutoSync = false,
-  onToggleGasAutoSync,
-  isSyncingSheets = false,
-  sheetSyncInfo = null,
-  onPingGoogleSheets,
-  onPushFolderToSheets,
-  onPullFolderFromSheets,
   onToggleCart,
   onMoveCartItem,
   onClearCart,
   onDeleteBankItem,
   onClearBank,
-  onImportBankJson,
+  onExportBankJson,
+  onImportBankJsonFile,
   onLoadItemToEditor,
   onBatchUpdateBankItems,
   showToast,
@@ -9079,9 +8077,6 @@ function QuestionBankModal({
   }, [hwpxTemplate, wonanjiMeta]);
   const similarityIndex = useMemo(() => (isOpen ? buildSimilarityIndex(bank || []) : null), [isOpen, bank]);
   const [pdfProgressText, setPdfProgressText] = useState("");
-  const [urlDraft, setUrlDraft] = useState(gasWebhookUrl || "");
-  const [sheetTargetFolder, setSheetTargetFolder] = useState("all");
-  const [showGasCodeGuide, setShowGasCodeGuide] = useState(!gasWebhookUrl);
   const fileInputRef = useRef(null);
   const pdfStageRef = useRef(null);
 
@@ -9090,9 +8085,8 @@ function QuestionBankModal({
       setActiveTab(initialTab);
       setConfirmClearBank(false);
       setEditingMetaId(null);
-      setUrlDraft(gasWebhookUrl || "");
     }
-  }, [isOpen, initialTab, gasWebhookUrl]);
+  }, [isOpen, initialTab]);
 
   const folderCounts = useMemo(() => {
     const counts = { all: bank.length };
@@ -9495,33 +8489,10 @@ function QuestionBankModal({
     handleDownloadPdf();
   };
 
-  const handleExportBackupJson = () => {
-    if (bank.length === 0) {
-      showToast("백업할 문항이 없습니다.");
-      return;
-    }
-    saveBlobFile(
-      new Blob([JSON.stringify(bank, null, 2)], { type: "application/json;charset=utf-8" }),
-      `CSAT_문제은행백업_${new Date().toISOString().slice(0, 10)}.json`,
-      "문제 은행 JSON 백업 파일이 저장되었습니다."
-    );
-  };
-
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed)) throw new Error("잘못된 형식");
-        onImportBankJson(parsed);
-      } catch {
-        showToast("올바른 문제 은행 백업(.json) 파일이 아닙니다.");
-      }
-    };
-    reader.readAsText(file);
     e.target.value = "";
+    if (file && onImportBankJsonFile) onImportBankJsonFile(file);
   };
 
   return (
@@ -9564,10 +8535,10 @@ function QuestionBankModal({
         <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-950 border-b border-slate-800">
           <div>
             <h2 id="bank-modal-title" className="text-base sm:text-lg font-extrabold text-white m-0">
-              🗄️ 로컬 문제 은행 · 구글 시트 폴더 연동 & 2단 시험지 빌더
+              🗄️ 로컬 문제 은행 · JSON 저장·불러오기 & 2단 시험지 빌더
             </h2>
             <p className="text-xs text-slate-400 m-0">
-              보관 폴더 ↔ 구글 시트 탭 1:1 동기화 · JSON/CSV 백업 · 연속 다단 A4 2단 시험지 PDF 인쇄
+              폴더별 분류 · 문항 JSON 저장·불러오기 · 연속 다단 A4 2단 시험지 PDF 인쇄
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -9579,20 +8550,6 @@ function QuestionBankModal({
               }`}
             >
               📚 전체 보관함 ({bank.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("sheets")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "sheets"
-                  ? "bg-emerald-500 text-slate-950"
-                  : "bg-slate-800 text-emerald-300 border border-emerald-500/30"
-              }`}
-            >
-              <span>📊 구글 시트 연동</span>
-              {gasWebhookUrl && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-              )}
             </button>
             <button
               type="button"
@@ -9615,287 +8572,7 @@ function QuestionBankModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {activeTab === "sheets" ? (
-            <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-slate-950 to-slate-900 border border-emerald-500/35 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">📊</span>
-                      <h3 className="m-0 text-sm sm:text-base font-black text-emerald-200">
-                        보관 폴더 ↔ 구글 스프레드시트(시트 탭) 1:1 클라우드 연동
-                      </h3>
-                    </div>
-                    <p className="text-xs text-slate-300 m-0 mt-1 leading-relaxed">
-                      앱의 각 <strong>보관 폴더</strong>(예: <code>1학기 정기고사</code>, <code>모의고사 변형</code>)가 구글 스프레드시트 하단의 <strong>개별 시트 탭(Sheet Tab)</strong>으로 자동 생성되어 문항이 깔끔하게 정리됩니다. 구글 시트 셀에서 직접 발문·선지·배점·해설을 수정한 뒤 다시 앱으로 불러오는 양방향 협업을 지원합니다.
-                    </p>
-                    <p className="text-xs text-amber-300 m-0 mt-1 leading-relaxed">
-                      ⚠️ Claude 아티팩트 버전에서는 외부 서버(Apps Script) 연결이 보안상 차단됩니다. 아래 <strong>'바로 쓰는 내보내기'(복사·CSV)</strong>만 사용할 수 있습니다.
-                    </p>
-                  </div>
-                  {sheetSyncInfo?.spreadsheetName && (
-                    <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
-                      🟢 연결됨: {sheetSyncInfo.spreadsheetName}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <label
-                    htmlFor="gas-webhook-input"
-                    className="block text-xs font-extrabold text-emerald-300"
-                  >
-                    Google Apps Script 웹 앱 URL (.../exec)
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      id="gas-webhook-input"
-                      type="url"
-                      value={urlDraft}
-                      onChange={(e) => setUrlDraft(e.target.value)}
-                      placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl text-xs bg-slate-950 border border-slate-700 focus:border-emerald-400 text-white font-mono outline-none"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={isSyncingSheets}
-                        onClick={() => {
-                          if (onSaveGasWebhookUrl) onSaveGasWebhookUrl(urlDraft);
-                          if (onPingGoogleSheets) onPingGoogleSheets(urlDraft);
-                        }}
-                        className="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:opacity-40 cursor-pointer shadow"
-                      >
-                        {isSyncingSheets ? "⏳ 확인 중..." : "🔌 URL 저장 & 연결 확인"}
-                      </button>
-                      {gasWebhookUrl && (
-                        <button
-                          type="button"
-                          disabled={isSyncingSheets}
-                          onClick={() => {
-                            setUrlDraft("");
-                            if (onSaveGasWebhookUrl) onSaveGasWebhookUrl("");
-                            showToast("구글 시트 웹앱 URL 연결을 해제했습니다.");
-                          }}
-                          className="px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:text-rose-300 cursor-pointer"
-                        >
-                          연결 해제
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(gasAutoSync)}
-                      onChange={() => onToggleGasAutoSync && onToggleGasAutoSync()}
-                      className="accent-emerald-400 w-4 h-4"
-                    />
-                    <span>⚡ 새 문항 출제 완료 시 현재 보관 폴더의 구글 시트 탭에 자동 기록</span>
-                  </label>
-
-                  {sheetSyncInfo?.lastSyncedAt && (
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      최근 동기화: {sheetSyncInfo.lastSyncedAt}
-                    </span>
-                  )}
-                </div>
-
-                {Array.isArray(sheetSyncInfo?.tabs) && sheetSyncInfo.tabs.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-extrabold text-emerald-300">
-                      구글 시트 내 폴더 탭 현황:
-                    </span>
-                    {sheetSyncInfo.tabs.map((tb) => (
-                      <span
-                        key={tb.name}
-                        className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-emerald-200 border border-emerald-500/30"
-                      >
-                        📁 {tb.name} ({tb.count}문항)
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 양방향 폴더 동기화 실행 패널 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-                  <div className="text-xs font-extrabold text-cyan-300">
-                    ☁️ 양방향 클라우드 폴더 동기화 (Apps Script 웹앱)
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400 shrink-0">대상 폴더:</span>
-                    <select
-                      value={sheetTargetFolder}
-                      onChange={(e) => setSheetTargetFolder(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-white cursor-pointer"
-                    >
-                      <option value="all">
-                        전체 보관 폴더 ({folders.length}개 폴더 → 각 시트 탭 자동 생성)
-                      </option>
-                      {folders.map((fname) => (
-                        <option key={fname} value={fname}>
-                          📁 {fname} ({folderCounts[fname] || 0}문항)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={isSyncingSheets || !urlDraft.trim()}
-                      onClick={() => {
-                        if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                          onSaveGasWebhookUrl(urlDraft);
-                        }
-                        if (onPushFolderToSheets) {
-                          onPushFolderToSheets(sheetTargetFolder, urlDraft);
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
-                    >
-                      ☁️ 구글 시트로 내보내기 (앱 → 시트)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSyncingSheets || !urlDraft.trim()}
-                      onClick={() => {
-                        if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                          onSaveGasWebhookUrl(urlDraft);
-                        }
-                        if (onPullFolderFromSheets) {
-                          onPullFolderFromSheets(sheetTargetFolder, urlDraft);
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 disabled:opacity-40 cursor-pointer"
-                    >
-                      📥 구글 시트에서 불러오기 (시트 → 앱)
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
-                    • <strong>내보내기</strong>: 문항ID 기준으로 기존 행은 업데이트하고 새 문항만 추가합니다(중복 방지).<br />
-                    • <strong>불러오기</strong>: 시트의 모든 폴더 탭과 셀에서 직접 수정한 발문·선지·배점·해설을 앱 보관함에 즉시 반영합니다.
-                  </p>
-                </div>
-
-                {/* 무설치 즉시 호환: TSV 복사 & UTF-8 CSV 다운로드 */}
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="text-xs font-extrabold text-amber-300">
-                      ⚡ URL 설정 없이 바로 쓰는 구글 시트·엑셀 내보내기
-                    </div>
-                    <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
-                      웹앱 배포 전에도 선택한 폴더({sheetTargetFolder === "all" ? `전체 ${bank.length}문항` : `'${sheetTargetFolder}' ${folderCounts[sheetTargetFolder] || 0}문항`})를 클립보드로 복사해 빈 구글 시트(<code>sheets.new</code>)의 <strong>A1 셀에 그대로 붙여넣기(Ctrl+V)</strong> 하거나 CSV 파일로 내려받을 수 있습니다.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetItems =
-                          sheetTargetFolder === "all"
-                            ? bank
-                            : bank.filter((b) => (b.folder || "기본 보관함") === sheetTargetFolder);
-                        if (targetItems.length === 0) {
-                          showToast("선택한 폴더에 내보낼 문항이 없습니다.");
-                          return;
-                        }
-                        if (copyTextSafe(buildTsvFromBankItems(targetItems))) {
-                          showToast(
-                            `${targetItems.length}문항이 시트 표 형식으로 복사되었습니다! 구글 시트 A1 셀에 Ctrl+V 해보세요.`
-                          );
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-800 text-amber-200 border border-amber-400/35 hover:bg-slate-700 cursor-pointer"
-                    >
-                      📋 구글 시트 붙여넣기용 복사
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetItems =
-                          sheetTargetFolder === "all"
-                            ? bank
-                            : bank.filter((b) => (b.folder || "기본 보관함") === sheetTargetFolder);
-                        if (targetItems.length === 0) {
-                          showToast("선택한 폴더에 내보낼 문항이 없습니다.");
-                          return;
-                        }
-                        const label = sheetTargetFolder === "all" ? "전체폴더" : sheetTargetFolder;
-                        saveBlobFile(
-                          new Blob([buildCsvFromBankItems(targetItems)], { type: "text/csv;charset=utf-8" }),
-                          `CSAT_폴더_${toSafeFileName(label)}_${new Date().toISOString().slice(0, 10)}.csv`,
-                          `'${label}' 구글 시트·엑셀 호환 .CSV 파일이 저장되었습니다.`
-                        );
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 cursor-pointer"
-                    >
-                      💾 폴더 .CSV 파일 다운로드
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 1분 완성 Apps Script 코드 복사 도우미 */}
-              <div className="p-4 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowGasCodeGuide((v) => !v)}
-                    className="text-xs sm:text-sm font-extrabold text-indigo-300 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>📜 1분 완성! 내 구글 시트에 폴더 연동 스크립트 설치하는 법</span>
-                    <span>{showGasCodeGuide ? "▴" : "▾"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (copyTextSafe(GAS_FOLDER_SYNC_CODE)) {
-                        showToast("Google Apps Script 코드가 복사되었습니다! Apps Script 편집기에 붙여넣으세요.");
-                      }
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
-                  >
-                    📋 Apps Script 코드 원클릭 복사
-                  </button>
-                </div>
-
-                {showGasCodeGuide && (
-                  <div className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-                    <ol className="list-decimal list-inside space-y-1 m-0 pl-1">
-                      <li>
-                        연동할 새 구글 스프레드시트를 열고 상단 메뉴에서{" "}
-                        <strong className="text-white">[확장 프로그램] → [Apps Script]</strong>를 클릭합니다.
-                      </li>
-                      <li>
-                        열린 편집기의 기존 코드를 지우고 우측 상단{" "}
-                        <strong className="text-indigo-300">[📋 Apps Script 코드 원클릭 복사]</strong>{" "}
-                        버튼을 눌러 붙여넣은 뒤 저장(<code>Ctrl+S</code>)합니다.
-                      </li>
-                      <li>
-                        우측 상단 <strong className="text-white">[배포] → [새 배포]</strong> 클릭 → 유형 선택(톱니바퀴):{" "}
-                        <strong className="text-emerald-300">[웹 앱]</strong>, 액세스 권한:{" "}
-                        <strong className="text-amber-300">[모든 사용자(Anyone)]</strong> 선택 후 배포합니다.
-                      </li>
-                      <li>
-                        발급된 <code>https://script.google.com/macros/s/.../exec</code> 주소를 복사해 위 입력창에 넣고{" "}
-                        <strong className="text-emerald-300">[🔌 URL 저장 & 연결 확인]</strong>을 누르면 보관 폴더가 시트 탭과 연결됩니다!
-                      </li>
-                    </ol>
-                    <pre className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
-                      {GAS_FOLDER_SYNC_CODE}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : activeTab === "history" ? (
+          {activeTab === "history" ? (
             <div>
               {/* 폴더 관리 및 분류 탭 바 */}
               <div className="p-3.5 rounded-xl mb-3 bg-slate-950/90 border border-slate-800 space-y-2.5">
@@ -9906,24 +8583,10 @@ function QuestionBankModal({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={isSyncingSheets}
-                      onClick={() => {
-                        if (!gasWebhookUrl) {
-                          setActiveTab("sheets");
-                          showToast("구글 시트 웹앱 URL을 먼저 설정해 주세요.");
-                          return;
-                        }
-                        if (onPushFolderToSheets) {
-                          onPushFolderToSheets(selectedFolder);
-                        }
-                      }}
+                      onClick={() => onExportBankJson && onExportBankJson(selectedFolder)}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 cursor-pointer"
                     >
-                      {isSyncingSheets
-                        ? "⏳ 시트 동기화 중..."
-                        : selectedFolder === "all"
-                        ? "☁️ 전체 폴더 구글시트 전송"
-                        : `☁️ '${selectedFolder}' 시트 탭 전송`}
+                      {selectedFolder === "all" ? "⬇️ 전체 JSON 저장" : `⬇️ '${selectedFolder}' JSON 저장`}
                     </button>
                     {selectedFolder !== "all" &&
                       selectedFolder !== "기본 보관함" &&
@@ -10076,7 +8739,7 @@ function QuestionBankModal({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json"
+                    accept=".json,application/json"
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -10085,14 +8748,7 @@ function QuestionBankModal({
                     onClick={() => fileInputRef.current?.click()}
                     className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 cursor-pointer"
                   >
-                    📂 백업 불러오기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportBackupJson}
-                    className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-500/20 text-blue-200 border border-blue-400/35 cursor-pointer"
-                  >
-                    💾 JSON 파일 백업
+                    ⬆️ JSON 불러오기
                   </button>
                   {bank.length > 0 && (
                     <button
@@ -10717,6 +9373,753 @@ function QuestionBankModal({
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   D1. 모의고사 난이도 프로파일 (학년별 · 시기별 실측)
+   - mar: 2026학년도 3월 고1·고2·고3 전국연합학력평가 영어 영역 문제지를 직접 측정한 값
+     (독해 18~45번 지문, 학년당 약 24개 지문. 도표·안내문은 제외하고 core 집계)
+   - sep: 9월 문제지 PDF가 입력되면 같은 방식으로 채움 (null이면 UI에서 비활성)
+   - 지표: words(단어 수), avg_sent(문장당 단어), avg_wlen(평균 단어 길이),
+           long9(9자 이상 단어 %), fk(Flesch-Kincaid 학년 지수), foot(하단 각주 수)
+   - core는 20~24·26·29~40번 지문의 25/50/75 백분위·최소·최대 (쉬움=p25, 표준=med, 어려움=p75)
+   - groups는 유형별 평균 (n이 2 이상인 유형만 분량 보정에 사용)
+   ═══════════════════════════════════════════════════════════════════════════ */
+const EXAM_DIFFICULTY_PROFILES = {
+  mar: {
+    label: "3월 모의고사 (2026 전국연합 실측)",
+    source: "2026학년도 3월 고1·고2·고3 전국연합학력평가 영어 영역 문제지",
+    grades: {
+  "1": {
+    "core": {
+      "words": {
+        "p25": 136.0,
+        "med": 138.5,
+        "p75": 154.2,
+        "min": 108,
+        "max": 162
+      },
+      "avg_sent": {
+        "p25": 19.5,
+        "med": 20.6,
+        "p75": 22.6,
+        "min": 15.7,
+        "max": 32.4
+      },
+      "avg_wlen": {
+        "p25": 4.6,
+        "med": 4.8,
+        "p75": 5.0,
+        "min": 4.19,
+        "max": 6.56
+      },
+      "long9": {
+        "p25": 7.9,
+        "med": 10.0,
+        "p75": 11.8,
+        "min": 3.2,
+        "max": 27.8
+      },
+      "fk": {
+        "p25": 10.0,
+        "med": 11.2,
+        "p75": 12.6,
+        "min": 7.4,
+        "max": 18.4
+      }
+    },
+    "foot": {
+      "mean": 1.9,
+      "max": 3,
+      "zero_ratio": 0.0
+    },
+    "groups": {
+      "general": {
+        "words": 148,
+        "avg_sent": 23.7,
+        "avg_wlen": 4.6,
+        "long9": 8.4,
+        "fk": 11.3,
+        "n": 7
+      },
+      "grammar": {
+        "words": 161,
+        "avg_sent": 20.1,
+        "avg_wlen": 4.7,
+        "long9": 9.9,
+        "fk": 11.2,
+        "n": 1
+      },
+      "vocab": {
+        "words": 126,
+        "avg_sent": 21.0,
+        "avg_wlen": 5.3,
+        "long9": 14.3,
+        "fk": 13.4,
+        "n": 1
+      },
+      "blank": {
+        "words": 137.8,
+        "avg_sent": 19.5,
+        "avg_wlen": 5.0,
+        "long9": 12.6,
+        "fk": 11.6,
+        "n": 4
+      },
+      "order": {
+        "words": 140,
+        "avg_sent": 20.4,
+        "avg_wlen": 5.0,
+        "long9": 11.4,
+        "fk": 11.6,
+        "n": 2
+      },
+      "insert": {
+        "words": 137,
+        "avg_sent": 19.5,
+        "avg_wlen": 4.8,
+        "long9": 8.3,
+        "fk": 10.9,
+        "n": 2
+      },
+      "summary": {
+        "words": 136,
+        "avg_sent": 22.7,
+        "avg_wlen": 5.2,
+        "long9": 13.2,
+        "fk": 12.9,
+        "n": 1
+      },
+      "long_a": {
+        "words": 213,
+        "avg_sent": 23.7,
+        "avg_wlen": 4.7,
+        "long9": 8.0,
+        "fk": 11.7,
+        "n": 1
+      },
+      "long_b": {
+        "words": 303,
+        "avg_sent": 16.8,
+        "avg_wlen": 4.1,
+        "long9": 3.3,
+        "fk": 6.6,
+        "n": 1
+      },
+      "practical": {
+        "words": 101.8,
+        "avg_sent": 13.8,
+        "avg_wlen": 4.4,
+        "long9": 4.8,
+        "fk": 7.1,
+        "n": 4
+      }
+    }
+  },
+  "2": {
+    "core": {
+      "words": {
+        "p25": 154.2,
+        "med": 164.0,
+        "p75": 168.8,
+        "min": 116,
+        "max": 182
+      },
+      "avg_sent": {
+        "p25": 20.1,
+        "med": 21.1,
+        "p75": 24.4,
+        "min": 16.9,
+        "max": 33.6
+      },
+      "avg_wlen": {
+        "p25": 4.8,
+        "med": 5.0,
+        "p75": 5.2,
+        "min": 4.48,
+        "max": 5.88
+      },
+      "long9": {
+        "p25": 9.2,
+        "med": 15.2,
+        "p75": 17.2,
+        "min": 7.9,
+        "max": 25.5
+      },
+      "fk": {
+        "p25": 11.3,
+        "med": 12.8,
+        "p75": 14.3,
+        "min": 9.0,
+        "max": 18.1
+      }
+    },
+    "foot": {
+      "mean": 1.2,
+      "max": 3,
+      "zero_ratio": 0.24
+    },
+    "groups": {
+      "general": {
+        "words": 154.3,
+        "avg_sent": 20.8,
+        "avg_wlen": 4.9,
+        "long9": 12.0,
+        "fk": 11.5,
+        "n": 7
+      },
+      "grammar": {
+        "words": 169,
+        "avg_sent": 21.1,
+        "avg_wlen": 4.8,
+        "long9": 10.1,
+        "fk": 11.5,
+        "n": 1
+      },
+      "vocab": {
+        "words": 164,
+        "avg_sent": 23.4,
+        "avg_wlen": 5.9,
+        "long9": 22.0,
+        "fk": 16.5,
+        "n": 1
+      },
+      "blank": {
+        "words": 167.8,
+        "avg_sent": 26.6,
+        "avg_wlen": 5.1,
+        "long9": 14.0,
+        "fk": 15.0,
+        "n": 4
+      },
+      "order": {
+        "words": 154,
+        "avg_sent": 20.5,
+        "avg_wlen": 5.2,
+        "long9": 16.3,
+        "fk": 13.3,
+        "n": 2
+      },
+      "insert": {
+        "words": 164,
+        "avg_sent": 21.9,
+        "avg_wlen": 5.1,
+        "long9": 16.5,
+        "fk": 12.8,
+        "n": 2
+      },
+      "summary": {
+        "words": 182,
+        "avg_sent": 20.2,
+        "avg_wlen": 5.6,
+        "long9": 21.4,
+        "fk": 14.5,
+        "n": 1
+      },
+      "long_a": {
+        "words": 239,
+        "avg_sent": 21.7,
+        "avg_wlen": 5.4,
+        "long9": 14.6,
+        "fk": 14.2,
+        "n": 1
+      },
+      "long_b": {
+        "words": 339,
+        "avg_sent": 12.1,
+        "avg_wlen": 4.5,
+        "long9": 3.5,
+        "fk": 6.5,
+        "n": 1
+      },
+      "practical": {
+        "words": 99.2,
+        "avg_sent": 11.5,
+        "avg_wlen": 4.7,
+        "long9": 9.8,
+        "fk": 7.0,
+        "n": 4
+      }
+    }
+  },
+  "3": {
+    "core": {
+      "words": {
+        "p25": 154.5,
+        "med": 178.0,
+        "p75": 190.2,
+        "min": 144,
+        "max": 204
+      },
+      "avg_sent": {
+        "p25": 19.9,
+        "med": 22.1,
+        "p75": 25.4,
+        "min": 16.0,
+        "max": 37.0
+      },
+      "avg_wlen": {
+        "p25": 4.7,
+        "med": 5.0,
+        "p75": 5.3,
+        "min": 4.19,
+        "max": 5.58
+      },
+      "long9": {
+        "p25": 11.0,
+        "med": 14.7,
+        "p75": 17.3,
+        "min": 4.0,
+        "max": 23.5
+      },
+      "fk": {
+        "p25": 10.9,
+        "med": 14.1,
+        "p75": 14.5,
+        "min": 9.3,
+        "max": 19.1
+      }
+    },
+    "foot": {
+      "mean": 1.4,
+      "max": 3,
+      "zero_ratio": 0.24
+    },
+    "groups": {
+      "general": {
+        "words": 166.9,
+        "avg_sent": 22.8,
+        "avg_wlen": 4.8,
+        "long9": 12.3,
+        "fk": 12.3,
+        "n": 7
+      },
+      "grammar": {
+        "words": 179,
+        "avg_sent": 22.4,
+        "avg_wlen": 5.5,
+        "long9": 23.5,
+        "fk": 14.5,
+        "n": 1
+      },
+      "vocab": {
+        "words": 183,
+        "avg_sent": 16.6,
+        "avg_wlen": 4.8,
+        "long9": 11.5,
+        "fk": 9.8,
+        "n": 1
+      },
+      "blank": {
+        "words": 162.8,
+        "avg_sent": 21.0,
+        "avg_wlen": 5.2,
+        "long9": 15.5,
+        "fk": 13.6,
+        "n": 4
+      },
+      "order": {
+        "words": 188.5,
+        "avg_sent": 23.9,
+        "avg_wlen": 4.6,
+        "long9": 9.3,
+        "fk": 12.5,
+        "n": 2
+      },
+      "insert": {
+        "words": 194.5,
+        "avg_sent": 31.2,
+        "avg_wlen": 5.1,
+        "long9": 15.8,
+        "fk": 16.5,
+        "n": 2
+      },
+      "summary": {
+        "words": 193,
+        "avg_sent": 27.6,
+        "avg_wlen": 5.6,
+        "long9": 18.7,
+        "fk": 17.1,
+        "n": 1
+      },
+      "long_a": {
+        "words": 256,
+        "avg_sent": 21.3,
+        "avg_wlen": 4.5,
+        "long9": 7.4,
+        "fk": 9.8,
+        "n": 1
+      },
+      "long_b": {
+        "words": 362,
+        "avg_sent": 16.5,
+        "avg_wlen": 4.5,
+        "long9": 4.1,
+        "fk": 8.1,
+        "n": 1
+      },
+      "practical": {
+        "words": 95.2,
+        "avg_sent": 12.1,
+        "avg_wlen": 4.7,
+        "long9": 8.7,
+        "fk": 7.5,
+        "n": 4
+      }
+    }
+  }
+},
+  },
+  sep: null,
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   D2. 학년·시기별 난이도 반영 지문 생성 (측정 → 목표 → 지시문 → 실측 검증)
+   ═══════════════════════════════════════════════════════════════════════════ */
+const DIFFICULTY_SEASONS = {
+  off: { label: "기존 기준 (난이도 프로파일 끔)" },
+  mar: { label: "3월 모의고사 실측" },
+  sep: { label: "9월 모의고사 (PDF 입력 후 사용 가능)" },
+};
+
+const DIFFICULTY_BANDS = {
+  easy: { label: "쉬움", shift: "p25", hint: "해당 시험 지문의 하위 25% 수준" },
+  mid: { label: "표준", shift: "med", hint: "해당 시험 지문의 중앙값 수준" },
+  hard: { label: "어렵게", shift: "p75", hint: "해당 시험 지문의 상위 25% 수준" },
+};
+
+const DIFFICULTY_TYPE_GROUP = {
+  topic: "general", title: "general", main_point: "general", claim: "general", content_match: "general",
+  irrelevant: "general", implication: "blank", blank: "blank", grammar: "grammar", vocabulary: "vocab",
+  ordering: "order", insertion: "insert", summary: "summary", purpose: "practical", mood: "practical",
+  atmosphere: "practical", custom: null,
+};
+
+const DIFFICULTY_METRICS = [
+  { key: "words", label: "분량(단어)", unit: "", digits: 0, minTol: 10 },
+  { key: "avg_sent", label: "문장당 단어", unit: "", digits: 1, minTol: 2.5 },
+  { key: "avg_wlen", label: "평균 단어 길이(자)", unit: "", digits: 2, minTol: 0.15 },
+  { key: "long9", label: "9자 이상 단어(%)", unit: "%", digits: 1, minTol: 3 },
+  { key: "fk", label: "FK 학년 지수", unit: "", digits: 1, minTol: 1.5 },
+];
+
+function countSyllables(word) {
+  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return 0;
+  let s = (w.match(/[aeiouy]+/g) || []).length;
+  if (w.endsWith("e") && s > 1) s -= 1;
+  return Math.max(1, s);
+}
+
+function measurePassage(rawText) {
+  const { bodyText, footnoteLines } = splitPassageAndFootnotes(rawText || "");
+  const body = bodyText.replace(/\[(?:BLANK|BLANK_A|BLANK_B)\]/g, "").replace(/[①②③④⑤]/g, "");
+  const words = body.match(/[A-Za-z][A-Za-z’'\-]*/g) || [];
+  const sentences = body
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => ((s.match(/[A-Za-z]+/g) || []).length) > 2);
+  const n = words.length;
+  const ns = Math.max(1, sentences.length);
+  const letters = words.map((w) => w.replace(/[^A-Za-z]/g, "").length);
+  const sy = words.reduce((a, w) => a + countSyllables(w), 0);
+  const footnotes = (footnoteLines.join(" ").match(/\*+\s*[A-Za-z][^:*]*:/g) || []).length;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return {
+    words: n,
+    sentences: ns,
+    avg_sent: n ? r1(n / ns) : 0,
+    avg_wlen: n ? Math.round((letters.reduce((a, b) => a + b, 0) / n) * 100) / 100 : 0,
+    long9: n ? r1((100 * letters.filter((l) => l >= 9).length) / n) : 0,
+    fk: n ? r1(0.39 * (n / ns) + 11.8 * (sy / n) - 15.59) : 0,
+    footnotes,
+  };
+}
+
+function getDifficultyProfile(season, grade) {
+  const exam = EXAM_DIFFICULTY_PROFILES[season];
+  if (!exam) return null;
+  return exam.grades[String(grade)] || null;
+}
+
+/** 시기·학년·난이도 밴드·문항 유형 → 지표별 목표값과 허용 범위 */
+function resolveDifficultyTarget({ season, grade, band = "mid", type = null }) {
+  const profile = getDifficultyProfile(season, grade);
+  if (!profile) return null;
+  const bandKey = DIFFICULTY_BANDS[band] ? band : "mid";
+  const pick = DIFFICULTY_BANDS[bandKey].shift;
+  const group = type ? DIFFICULTY_TYPE_GROUP[type] : null;
+  const g = group ? profile.groups[group] : null;
+  const useGroup = g && g.n >= 2;
+  const metrics = {};
+  DIFFICULTY_METRICS.forEach((m) => {
+    const c = profile.core[m.key];
+    const half = Math.max(m.minTol, (c.p75 - c.p25) / 2);
+    let center = c[pick];
+    if (useGroup && m.key === "words") center += g.words - c.med;
+    metrics[m.key] = { center: Math.round(center * 100) / 100, lo: Math.round((center - half) * 100) / 100, hi: Math.round((center + half) * 100) / 100 };
+  });
+  const foot = profile.foot;
+  return {
+    season,
+    grade,
+    band: bandKey,
+    group: useGroup ? group : null,
+    metrics,
+    footnotes: { mean: foot.mean, max: foot.max },
+    sourceLabel: EXAM_DIFFICULTY_PROFILES[season].label,
+  };
+}
+
+function compareToTarget(measured, target) {
+  if (!target || !measured || !measured.words) return [];
+  const rows = DIFFICULTY_METRICS.map((m) => {
+    const t = target.metrics[m.key];
+    const v = measured[m.key];
+    const status = v < t.lo ? "low" : v > t.hi ? "high" : "ok";
+    return { key: m.key, label: m.label, value: v, lo: t.lo, hi: t.hi, center: t.center, status };
+  });
+  const footStatus = measured.footnotes > target.footnotes.max ? "high" : "ok";
+  rows.push({ key: "footnotes", label: "하단 각주(개)", value: measured.footnotes, lo: 0, hi: target.footnotes.max, center: target.footnotes.mean, status: footStatus });
+  return rows;
+}
+
+function buildDifficultyDirective(target) {
+  if (!target) return "";
+  const m = target.metrics;
+  const f = (k, d = 0) => `${m[k].lo.toFixed(d)}~${m[k].hi.toFixed(d)}`;
+  return `<난이도 목표 — ${target.sourceLabel} · 고${target.grade} · ${DIFFICULTY_BANDS[target.band].label}(${DIFFICULTY_BANDS[target.band].hint})>
+아래 수치는 실제 시험 문제지의 지문을 측정한 값이며, 반드시 이 범위 안에 들어가도록 작성하십시오.
+- 분량: ${Math.round(m.words.lo)}~${Math.round(m.words.hi)}단어 (목표 ${Math.round(m.words.center)}단어)
+- 문장 길이: 문장당 평균 ${f("avg_sent", 1)}단어 — 짧은 문장과 긴 문장을 섞되 평균을 맞출 것
+- 어휘 밀도: 9자 이상 단어 비율 ${f("long9", 1)}%, 평균 단어 길이 ${f("avg_wlen", 2)}자
+- 종합 난이도: Flesch-Kincaid 학년 지수 ${f("fk", 1)}
+- 하단 각주(* 단어: 뜻): 평균 ${target.footnotes.mean}개, 최대 ${target.footnotes.max}개 (이 학년 시험의 실제 빈도)
+- 어휘를 어렵게 만들기 위해 분량을 늘리지 말고, 위 범위를 벗어나는 지표가 없도록 균형을 맞출 것`;
+}
+
+function buildDifficultyFixPrompt(text, rows, target) {
+  const bad = rows.filter((r) => r.status !== "ok");
+  const lines = bad
+    .map((r) => `- ${r.label}: 현재 ${r.value} → 목표 ${r.lo}~${r.hi} (${r.status === "high" ? "줄일 것" : "늘릴 것"})`)
+    .join("\n");
+  return `아래 영어 지문의 논지·논리 전개·소재는 그대로 유지하고, 어휘와 문장 구조만 조정하여 다음 난이도 목표에 맞게 다시 쓰십시오.
+
+${buildDifficultyDirective(target)}
+
+<실측 결과 — 벗어난 지표>
+${lines}
+
+규칙: 하나의 단일 문단으로 작성하고, 각주가 있다면 본문 다음 줄에 "* word: 한국어 뜻" 형식으로만 표기하십시오. 부가 설명 없이 지문(및 각주 줄)만 출력하십시오.
+
+[현재 지문]
+${text}`;
+}
+
+const DIFF_STATUS_CLS = {
+  ok: "text-emerald-300",
+  low: "text-sky-300",
+  high: "text-amber-300",
+};
+const DIFF_STATUS_LABEL = { ok: "적합", low: "낮음", high: "높음" };
+
+function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
+  const sel = "bg-slate-950 px-2 py-1.5 rounded-lg text-xs text-white border border-slate-700 outline-none";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300" data-testid="difficulty-controls">
+      <span className="font-bold text-blue-200">🎚️ 난이도 기준</span>
+      <select
+        aria-label="난이도 기준 시험"
+        value={season}
+        onChange={(e) => onChange({ season: e.target.value })}
+        className={sel}
+      >
+        {Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => (
+          <option key={k} value={k} disabled={k === "sep" && !sepAvailable}>
+            {v.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="난이도 수준"
+        value={band}
+        onChange={(e) => onChange({ band: e.target.value })}
+        disabled={season === "off"}
+        className={sel + " disabled:opacity-40"}
+      >
+        {Object.entries(DIFFICULTY_BANDS).map(([k, v]) => (
+          <option key={k} value={k}>
+            {v.label}
+          </option>
+        ))}
+      </select>
+      <label className="flex items-center gap-1 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={autoFix}
+          disabled={season === "off"}
+          onChange={(e) => onChange({ autoFix: e.target.checked })}
+        />
+        범위 밖이면 1회 자동 재작성
+      </label>
+    </div>
+  );
+}
+
+function DifficultyReport({ text, season, grade, band, type }) {
+  const target = useMemo(
+    () => (season === "off" ? null : resolveDifficultyTarget({ season, grade, band, type })),
+    [season, grade, band, type]
+  );
+  const rows = useMemo(() => (target ? compareToTarget(measurePassage(text), target) : []), [text, target]);
+  if (!target || rows.length === 0) return null;
+  const outCount = rows.filter((r) => r.status !== "ok").length;
+  return (
+    <div className="mt-2 rounded-xl border border-slate-700 bg-slate-900/60 p-3" data-testid="difficulty-report">
+      <div className="flex items-center justify-between text-xs mb-1.5">
+        <span className="font-bold text-slate-200">
+          📏 지문 난이도 실측 · 고{grade} {target.sourceLabel} · {DIFFICULTY_BANDS[target.band].label}
+        </span>
+        <span className={outCount === 0 ? "text-emerald-300 font-bold" : "text-amber-300 font-bold"}>
+          {outCount === 0 ? "모든 지표 적합" : `${outCount}개 지표 범위 밖`}
+        </span>
+      </div>
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="text-slate-400 text-left">
+            <th className="py-0.5 font-semibold">지표</th>
+            <th className="py-0.5 font-semibold">현재</th>
+            <th className="py-0.5 font-semibold">목표 범위</th>
+            <th className="py-0.5 font-semibold">판정</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-t border-slate-800">
+              <td className="py-0.5 text-slate-300">{r.label}</td>
+              <td className="py-0.5 text-white font-mono">{r.value}</td>
+              <td className="py-0.5 text-slate-400 font-mono">{r.key === "footnotes" ? `0~${r.hi}` : `${r.lo}~${r.hi}`}</td>
+              <td className={`py-0.5 font-bold ${DIFF_STATUS_CLS[r.status]}`}>{DIFF_STATUS_LABEL[r.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ──────────────────────────────────────────────
+   문항 JSON 내보내기·불러오기
+   - 내보내기: { format, version, exportedAt, scope, folders, items }
+   - 불러오기: 위 형식 + 예전 백업(문항 배열만 있는 파일) 모두 허용
+   - 같은 id는 건너뛰고, 보관 한도를 넘으면 오래된 문항부터 제외
+   ────────────────────────────────────────────── */
+const BANK_JSON_FORMAT = "csat-item-bank";
+const BANK_JSON_VERSION = 1;
+const BANK_JSON_MAX_BYTES = 30 * 1024 * 1024;
+
+function buildBankJsonExport({ items = [], folders = [], scope = "all" } = {}) {
+  const usedFolders = [...new Set([...folders, ...items.map((it) => it.folder || "기본 보관함")])];
+  return {
+    format: BANK_JSON_FORMAT,
+    version: BANK_JSON_VERSION,
+    exportedAt: new Date().toISOString(),
+    scope,
+    count: items.length,
+    folders: usedFolders,
+    items,
+  };
+}
+
+function bankJsonFileName(scope = "all") {
+  const label = scope === "all" ? "전체" : toSafeFileName(String(scope)) || "폴더";
+  return `CSAT_문항_${label}_${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+function normalizeImportedItem(raw, idx) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!raw.result || typeof raw.result !== "object" || Array.isArray(raw.result)) return null;
+  const id =
+    typeof raw.id === "string" && raw.id.trim()
+      ? raw.id.trim().slice(0, 120)
+      : `q_import_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+  const folder = typeof raw.folder === "string" && raw.folder.trim() ? raw.folder.trim().slice(0, 30) : "기본 보관함";
+  const tags = Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === "string").map((t) => t.slice(0, 30)).slice(0, 20) : [];
+  const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now();
+  return {
+    ...raw,
+    id,
+    folder,
+    tags,
+    createdAt,
+    passage: typeof raw.passage === "string" ? raw.passage : raw.result.modified_passage || "",
+  };
+}
+
+function parseBankJsonText(text) {
+  if (typeof text !== "string" || !text.trim()) return { error: "빈 파일입니다." };
+  if (text.length > BANK_JSON_MAX_BYTES) return { error: "파일이 너무 큽니다(30MB 초과)." };
+  let data;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    return { error: "JSON 형식이 아닙니다. 이 앱에서 저장한 .json 파일인지 확인해 주세요." };
+  }
+  let rawItems;
+  let rawFolders = [];
+  if (Array.isArray(data)) rawItems = data;
+  else if (data && typeof data === "object" && Array.isArray(data.items)) {
+    if (data.format && data.format !== BANK_JSON_FORMAT) return { error: "CSAT 문항 파일이 아닙니다." };
+    rawItems = data.items;
+    rawFolders = Array.isArray(data.folders) ? data.folders : [];
+  } else return { error: "문항 목록을 찾지 못했습니다." };
+
+  const items = [];
+  let invalid = 0;
+  rawItems.forEach((raw, i) => {
+    const it = normalizeImportedItem(raw, i);
+    if (it) items.push(it);
+    else invalid += 1;
+  });
+  if (items.length === 0) return { error: invalid ? `불러올 수 있는 문항이 없습니다(형식 오류 ${invalid}건).` : "파일에 문항이 없습니다." };
+  const folders = [
+    ...new Set([
+      ...rawFolders.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim().slice(0, 30)),
+      ...items.map((it) => it.folder),
+    ]),
+  ];
+  return { items, folders, invalid };
+}
+
+function mergeBankItems(existing = [], incoming = [], max = Infinity) {
+  const seen = new Set(existing.map((x) => x.id));
+  const fresh = [];
+  let skipped = 0;
+  incoming.forEach((it) => {
+    if (seen.has(it.id)) skipped += 1;
+    else {
+      seen.add(it.id);
+      fresh.push(it);
+    }
+  });
+  const combined = [...fresh, ...existing].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const next = combined.slice(0, max);
+  return { next, added: fresh.length, skipped, overflow: Math.max(0, combined.length - next.length) };
+}
+
+function describeImportResult({ added, skipped, overflow }, invalid = 0) {
+  const parts = [`${added}문항을 불러왔습니다`];
+  if (skipped) parts.push(`이미 있는 ${skipped}문항은 건너뜀`);
+  if (invalid) parts.push(`형식 오류 ${invalid}건 제외`);
+  if (overflow) parts.push(`보관 한도를 넘은 오래된 ${overflow}문항 제외`);
+  return parts.join(" · ") + ".";
+}
+
+function readTextFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("파일을 읽지 못했습니다."));
+    reader.readAsText(file);
+  });
+}
+/* ═══════════════════════════════════════════════════════════════════════════
    10. MAIN APPLICATION COMPONENT (교사 전용 Agentic AI + 고1·고2·수능 기출 보정)
    ═══════════════════════════════════════════════════════════════════════════ */
 export default function App() {
@@ -10729,16 +10132,6 @@ export default function App() {
         agenticMode: true,
         targetGrade: 3,
         continuousColumnFlow: true,
-      }),
-    []
-  );
-  const initialGasPrefs = useMemo(
-    () =>
-      safeLoadStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-        autoSync: false,
-        spreadsheetName: "",
-        lastSyncedAt: "",
-        tabs: [],
       }),
     []
   );
@@ -10802,19 +10195,18 @@ export default function App() {
   const [targetGrade, setTargetGrade] = useState(
     initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
   );
+  const [diffSeason, setDiffSeason] = useState(
+    DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+  );
+  const [diffBand, setDiffBand] = useState(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
+  const [diffAutoFix, setDiffAutoFix] = useState(initialPrefs.diffAutoFix !== undefined ? Boolean(initialPrefs.diffAutoFix) : true);
   const [continuousColumnFlow, setContinuousColumnFlow] = useState(
     initialPrefs.continuousColumnFlow !== undefined
       ? Boolean(initialPrefs.continuousColumnFlow)
       : true
   );
-  const [gasWebhookUrl, setGasWebhookUrl] = useState(() => loadGasWebhookUrl());
-  const [gasAutoSync, setGasAutoSync] = useState(Boolean(initialGasPrefs.autoSync));
-  const [isSyncingSheets, setIsSyncingSheets] = useState(false);
-  const [sheetSyncInfo, setSheetSyncInfo] = useState({
-    spreadsheetName: initialGasPrefs.spreadsheetName || "",
-    lastSyncedAt: initialGasPrefs.lastSyncedAt || "",
-    tabs: initialGasPrefs.tabs || [],
-  });
+  const bankJsonInputRef = useRef(null);
+  const importedIdsRef = useRef(new Set());
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -10836,7 +10228,6 @@ export default function App() {
   const customApiKey = "";
 
   const [bankModalOpen, setBankModalOpen] = useState(false);
-  const [evalModalOpen, setEvalModalOpen] = useState(false);
   const [bankModalTab, setBankModalTab] = useState("history");
   const [examTitle, setExamTitle] = useState("2027학년도 수능·학평 대비 영어 실전 모의고사");
   const [includeSolutionInExam, setIncludeSolutionInExam] = useState(false);
@@ -10861,17 +10252,11 @@ export default function App() {
       fieldTargetBand,
       targetGrade,
       continuousColumnFlow,
+      diffSeason,
+      diffBand,
+      diffAutoFix,
     });
-  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow]);
-
-  useEffect(() => {
-    safeSaveStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-      autoSync: gasAutoSync,
-      spreadsheetName: sheetSyncInfo.spreadsheetName || "",
-      lastSyncedAt: sheetSyncInfo.lastSyncedAt || "",
-      tabs: sheetSyncInfo.tabs || [],
-    });
-  }, [gasAutoSync, sheetSyncInfo]);
+  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
 
   useEffect(() => {
     safeSaveStorage(DRAFT_STORAGE_KEY, {
@@ -11049,168 +10434,56 @@ export default function App() {
       };
       setQuestionBank((prev) => [entry, ...prev].slice(0, BANK_MAX_ITEMS));
 
-      // 구글 시트 자동 기록(Auto-Sync)이 켜져 있으면 해당 보관 폴더 이름의 시트 탭에 백그라운드 업서트
-      if (gasAutoSync && gasWebhookUrl && !validateGasWebhookUrl(gasWebhookUrl)) {
-        callGasWebhook(gasWebhookUrl, {
-          action: "push",
-          folders: [folderToSave],
-          items: [serializeItemForSheetSync(entry)],
-        })
-          .then((res) => {
-            const nowStr = new Date().toLocaleTimeString("ko-KR", { hour12: false });
-            setSheetSyncInfo((prev) => ({
-              ...prev,
-              spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-              lastSyncedAt: nowStr,
-            }));
-          })
-          .catch(() => {
-            // 오프라인 또는 일시적 웹앱 오류 시 로컬 저장은 안전하게 유지
-          });
-      }
-
       return newId;
     },
-    [targetGrade, activeFolder, activeTagsInput, gasAutoSync, gasWebhookUrl]
+    [targetGrade, activeFolder, activeTagsInput]
   );
 
-  const handleSaveGasUrl = useCallback((nextUrl) => {
-    const clean = (nextUrl || "").trim();
-    setGasWebhookUrl(clean);
-    saveGasWebhookUrl(clean);
-  }, []);
-
-  const handlePingGoogleSheets = useCallback(
-    async (overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
+  const handleExportBankJson = useCallback(
+    (scope = "all") => {
+      const items =
+        scope === "all" ? questionBank : questionBank.filter((it) => (it.folder || "기본 보관함") === scope);
+      if (items.length === 0) {
+        showToast(scope === "all" ? "저장할 문항이 없습니다." : `'${scope}' 폴더에 저장할 문항이 없습니다.`);
         return;
       }
-      setIsSyncingSheets(true);
-      try {
-        const res = await callGasWebhook(targetUrl, { action: "ping" });
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo({
-          spreadsheetName: res.spreadsheetName || "Google Spreadsheet",
-          lastSyncedAt: nowStr,
-          tabs: Array.isArray(res.tabs) ? res.tabs : [],
-        });
-        showToast(
-          `구글 시트 '${res.spreadsheetName || "연동 시트"}' 연결 성공! (${
-            res.tabs?.length || 0
-          }개 폴더 탭 확인)`
-        );
-      } catch (e) {
-        showToast(`시트 연결 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
-      }
+      const payload = buildBankJsonExport({ items, folders: scope === "all" ? folders : [scope], scope });
+      saveBlobFile(
+        new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }),
+        bankJsonFileName(scope),
+        `${items.length}문항을 JSON 파일로 저장했습니다.`
+      );
     },
-    [gasWebhookUrl, showToast]
+    [questionBank, folders, showToast]
   );
 
-  const handlePushFolderToSheets = useCallback(
-    async (targetFolder = "all", overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
-        return;
+  const handleImportBankJsonText = useCallback(
+    (text) => {
+      const parsed = parseBankJsonText(text);
+      if (parsed.error) {
+        showToast(parsed.error);
+        return null;
       }
-
-      const targetFoldersList =
-        targetFolder === "all" ? folders : [targetFolder];
-      const itemsToPush =
-        targetFolder === "all"
-          ? questionBank
-          : questionBank.filter((it) => (it.folder || "기본 보관함") === targetFolder);
-
-      setIsSyncingSheets(true);
-      try {
-        const res = await callGasWebhook(targetUrl, {
-          action: "push",
-          folders: targetFoldersList,
-          items: itemsToPush.map(serializeItemForSheetSync),
-        });
-        const pingRes = await callGasWebhook(targetUrl, { action: "ping" }).catch(() => null);
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo((prev) => ({
-          spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-          lastSyncedAt: nowStr,
-          tabs: pingRes?.tabs || prev.tabs,
-        }));
-        showToast(
-          `구글 시트 전송 완료! (신규 ${res.insertedCount || 0}건 추가 · 기존 ${
-            res.updatedCount || 0
-          }건 업데이트)`
-        );
-      } catch (e) {
-        showToast(`구글 시트 내보내기 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
-      }
+      const res = mergeBankItems(questionBank, parsed.items, BANK_MAX_ITEMS);
+      importedIdsRef.current = new Set(parsed.items.map((it) => it.id));
+      setQuestionBank(res.next);
+      setFolders((prev) => [...new Set([...prev, ...parsed.folders])]);
+      showToast(describeImportResult(res, parsed.invalid));
+      return res;
     },
-    [gasWebhookUrl, folders, questionBank, showToast]
+    [questionBank, showToast]
   );
 
-  const handlePullFolderFromSheets = useCallback(
-    async (targetFolder = "all", overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
-        return;
-      }
-
-      setIsSyncingSheets(true);
+  const handleImportBankJsonFile = useCallback(
+    async (file) => {
+      if (!file) return;
       try {
-        const res = await callGasWebhook(targetUrl, {
-          action: "pull",
-          targetFolder,
-        });
-
-        const pulledFolders = Array.isArray(res.folders) ? res.folders : [];
-        if (pulledFolders.length > 0) {
-          setFolders((prev) => [...new Set([...prev, ...pulledFolders])]);
-        }
-
-        const pulledRows = Array.isArray(res.rows) ? res.rows : [];
-        const reconstructed = pulledRows.map(reconstructItemFromSheetRow);
-
-        if (reconstructed.length > 0) {
-          setQuestionBank((prev) => {
-            const incomingMap = new Map(reconstructed.map((it) => [it.id, it]));
-            const updatedExisting = prev.map((oldIt) =>
-              incomingMap.has(oldIt.id) ? incomingMap.get(oldIt.id) : oldIt
-            );
-            const existingIdSet = new Set(prev.map((it) => it.id));
-            const brandNew = reconstructed.filter((it) => !existingIdSet.has(it.id));
-            return [...brandNew, ...updatedExisting].slice(0, BANK_MAX_ITEMS);
-          });
-        }
-
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo((prev) => ({
-          spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-          lastSyncedAt: nowStr,
-          tabs: pulledFolders.map((fname) => ({
-            name: fname,
-            count: reconstructed.filter((it) => it.folder === fname).length,
-          })),
-        }));
-
-        showToast(
-          `구글 시트 동기화 완료! 폴더 탭 ${pulledFolders.length}개 · 문항 ${reconstructed.length}건을 불러왔습니다.`
-        );
+        handleImportBankJsonText(await readTextFile(file));
       } catch (e) {
-        showToast(`구글 시트 불러오기 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
+        showToast(e.message || "파일을 읽지 못했습니다.");
       }
     },
-    [gasWebhookUrl, showToast]
+    [handleImportBankJsonText, showToast]
   );
 
   const handleCreateFolder = useCallback(
@@ -11286,7 +10559,9 @@ export default function App() {
     const prevIds = seenBankIdsRef.current;
     seenBankIdsRef.current = new Set(questionBank.map((it) => it.id));
     if (!prevIds) return;
-    const added = questionBank.filter((it) => !prevIds.has(it.id));
+    const imported = importedIdsRef.current;
+    importedIdsRef.current = new Set();
+    const added = questionBank.filter((it) => !prevIds.has(it.id) && !imported.has(it.id));
     if (added.length === 0 || added.length > 5) return;
     const hits = [];
     added.forEach((a) =>
@@ -12420,6 +11695,38 @@ export default function App() {
     showToast("진행 중인 AI 요청을 취소했습니다.");
   };
 
+  const difficultyType = generationMode === "single" ? currentType : null;
+  const difficultyTarget = useMemo(
+    () => (diffSeason === "off" ? null : resolveDifficultyTarget({ season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType })),
+    [diffSeason, targetGrade, diffBand, difficultyType]
+  );
+
+  const runDifficultyCheck = async (text, target) => {
+    if (!target) return { text, rows: [], fixed: false };
+    const rows = compareToTarget(measurePassage(text), target);
+    const critical = rows.filter((r) => r.status !== "ok" && ["words", "avg_sent", "fk"].includes(r.key));
+    if (!diffAutoFix || critical.length === 0) return { text, rows, fixed: false };
+    const fixedRaw = await callAiWithResilience({
+      modelTier: AI_STAGE_TIERS.passage,
+      stage: "passage",
+      payload: {
+        contents: [{ parts: [{ text: buildDifficultyFixPrompt(text, rows, target) }] }],
+        generationConfig: { temperature: 0.3 },
+      },
+      customApiKey,
+    });
+    const fixedText = collapseToSingleParagraph(fixedRaw.trim());
+    const rows2 = compareToTarget(measurePassage(fixedText), target);
+    const bad = (r) => r.filter((x) => x.status !== "ok").length;
+    return bad(rows2) <= bad(rows) ? { text: fixedText, rows: rows2, fixed: true } : { text, rows, fixed: false };
+  };
+
+  const difficultyToast = (check) => {
+    if (!check.rows.length) return "";
+    const ok = check.rows.filter((r) => r.status === "ok").length;
+    return ` 난이도 실측 ${ok}/${check.rows.length}개 지표 적합${check.fixed ? " (1회 자동 재작성 반영)" : ""}.`;
+  };
+
   const handleGeneratePassage = async () => {
     if (!topicKeyword.trim()) {
       setErrorMsg("생성할 지문의 중심 소재나 키워드를 입력해 주세요.");
@@ -12432,7 +11739,9 @@ export default function App() {
       const isPractical =
         generationMode === "single" && (currentType === "purpose" || currentType === "mood");
       const isSummary = generationMode === "single" && currentType === "summary";
-      const targetLenStr = isPractical
+      const targetLenStr = difficultyTarget
+        ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}단어`
+        : isPractical
         ? `${bench.wordRange.practical}단어`
         : isSummary
         ? `${bench.wordRange.summary}단어`
@@ -12447,7 +11756,9 @@ export default function App() {
 3. 소재·담화 전개: ${bench.syntaxAndThemes} (명시적 응집 장치인 지시사·대명사·연결어를 자연스럽게 포함하여 변형 출제가 용이하도록 설계)
 4. 어휘 수준 및 각주(* 단어: 뜻) 규칙: ${bench.vocabPolicy}
    - 각주가 필요한 단어가 있을 경우 본문 바로 다음 줄에 "* word1: 한국어 뜻 ** word2: 한국어 뜻" 형식으로만 표기하십시오.
-5. 마크다운 제목이나 부연 설명 없이 오직 영어 지문(및 필요한 경우 하단 * 각주 줄)만 출력하십시오.`;
+5. 마크다운 제목이나 부연 설명 없이 오직 영어 지문(및 필요한 경우 하단 * 각주 줄)만 출력하십시오.${
+        difficultyTarget ? `\n\n${buildDifficultyDirective(difficultyTarget)}\n(위 난이도 수치가 앞의 일반 규격과 다르면 수치를 우선합니다.)` : ""
+      }`;
 
       const rawText = await callAiWithResilience({
         modelTier: AI_STAGE_TIERS.passage,
@@ -12458,10 +11769,11 @@ export default function App() {
         },
         customApiKey,
       });
-      setPassage(collapseToSingleParagraph(rawText.trim()));
+      const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+      setPassage(check.text);
       setShowTopicInput(false);
       setTopicKeyword("");
-      showToast(`${bench.label} 실제 기출 규격(${targetLenStr}, 단일 문단) 영어 지문이 생성되었습니다.`);
+      showToast(`${bench.label} 실제 기출 규격(${targetLenStr}, 단일 문단) 영어 지문이 생성되었습니다.${difficultyToast(check)}`);
     } catch (err) {
       setErrorMsg("지문 생성 실패: " + err.message);
     } finally {
@@ -12483,11 +11795,17 @@ export default function App() {
       const prompt = `아래 영어 지문의 핵심 논지와 문장 간 논리 결속 구조는 그대로 유지하되, [${bench.examRef} (${bench.label} / ${bench.cefr})] 실제 기출 수준에 완벽히 부합하도록 재작성(Paraphrase & Level-Calibrate)하라.
 
 <학년별 실측 변환 규격>
-1. 목표 본문 분량 및 단일 문단 원칙: ${bench.wordRange.idealMin}~${bench.wordRange.idealMax}단어, 중간 줄바꿈 없는 '하나의 단일 문단(Single Paragraph)'으로 작성
+1. 목표 본문 분량 및 단일 문단 원칙: ${
+        difficultyTarget
+          ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}`
+          : `${bench.wordRange.idealMin}~${bench.wordRange.idealMax}`
+      }단어, 중간 줄바꿈 없는 '하나의 단일 문단(Single Paragraph)'으로 작성
 2. 목표 통사·구문 복잡도: ${bench.sentenceWords}
 3. 어휘 천장 및 하단 각주(* 단어: 뜻) 규칙: ${bench.vocabPolicy}
    - 해당 학년 교육과정 어휘 수준을 넘는 단어가 쓰였다면 본문 마지막 줄에 "* word: 한국어 뜻" 각주를 실제 모의고사/수능 시험지 형식으로 첨부하라.
-4. 부가 설명 없이 재작성된 영어 본문(및 필요한 경우 하단 * 각주 줄)만 출력하라.
+4. 부가 설명 없이 재작성된 영어 본문(및 필요한 경우 하단 * 각주 줄)만 출력하라.${
+        difficultyTarget ? `\n\n${buildDifficultyDirective(difficultyTarget)}\n(위 난이도 수치가 앞의 일반 규격과 다르면 수치를 우선한다.)` : ""
+      }
 
 [원본 지문]
 ${sanitizeInputText(passage, 8000)}`;
@@ -12501,8 +11819,9 @@ ${sanitizeInputText(passage, 8000)}`;
         },
         customApiKey,
       });
-      setPassage(collapseToSingleParagraph(rawText.trim()));
-      showToast(`${bench.label}(${bench.examRef} 기준, 단일 문단)으로 지문이 재조정되었습니다.`);
+      const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+      setPassage(check.text);
+      showToast(`${bench.label}(${bench.examRef} 기준, 단일 문단)으로 지문이 재조정되었습니다.${difficultyToast(check)}`);
     } catch (e) {
       setErrorMsg("난이도 변환 실패: " + e.message);
     } finally {
@@ -13041,15 +12360,6 @@ ${sanitizeInputText(passage, 8000)}`;
         </div>
       )}
 
-      <EvalModal
-        isOpen={evalModalOpen}
-        onClose={() => setEvalModalOpen(false)}
-        questionBank={questionBank}
-        requestBlindSolverAPI={requestBlindSolverAPI}
-        requestSingleQuestionAPI={requestSingleQuestionAPI}
-        showToast={showToast}
-      />
-
       <QuestionBankModal
         isOpen={bankModalOpen}
         initialTab={bankModalTab}
@@ -13068,15 +12378,8 @@ ${sanitizeInputText(passage, 8000)}`;
         onToggleIncludeSolution={() => setIncludeSolutionInExam((v) => !v)}
         continuousColumnFlow={continuousColumnFlow}
         onToggleContinuousColumnFlow={() => setContinuousColumnFlow((v) => !v)}
-        gasWebhookUrl={gasWebhookUrl}
-        onSaveGasWebhookUrl={handleSaveGasUrl}
-        gasAutoSync={gasAutoSync}
-        onToggleGasAutoSync={() => setGasAutoSync((v) => !v)}
-        isSyncingSheets={isSyncingSheets}
-        sheetSyncInfo={sheetSyncInfo}
-        onPingGoogleSheets={handlePingGoogleSheets}
-        onPushFolderToSheets={handlePushFolderToSheets}
-        onPullFolderFromSheets={handlePullFolderFromSheets}
+        onExportBankJson={handleExportBankJson}
+        onImportBankJsonFile={handleImportBankJsonFile}
         onToggleCart={handleToggleCart}
         onMoveCartItem={(idx, dir) => {
           setCartIds((prev) => {
@@ -13100,17 +12403,6 @@ ${sanitizeInputText(passage, 8000)}`;
           setQuestionBank([]);
           setCartIds([]);
           showToast("보관함이 초기화되었습니다.");
-        }}
-        onImportBankJson={(imported) => {
-          const existingIds = new Set(questionBank.map((x) => x.id));
-          const validNew = imported.filter((x) => x && x.id && x.result && !existingIds.has(x.id));
-          const overflow = Math.max(0, validNew.length + questionBank.length - BANK_MAX_ITEMS);
-          setQuestionBank((prev) => [...validNew, ...prev].slice(0, BANK_MAX_ITEMS));
-          showToast(
-            overflow > 0
-              ? `${validNew.length}개 병합 · 보관 한도(${BANK_MAX_ITEMS})를 넘은 오래된 ${overflow}문항은 제외되었습니다.`
-              : `${validNew.length}개의 문항을 보관함에 병합했습니다.`
-          );
         }}
         onBatchUpdateBankItems={handleBatchUpdateBankItems}
         onLoadItemToEditor={(item) => {
@@ -13151,7 +12443,7 @@ ${sanitizeInputText(passage, 8000)}`;
                 </span>
               </div>
               <p className="text-xs text-slate-400 m-0 hidden sm:block">
-                학년별 어휘·각주·지문 길이 실측 반영 · 구글 시트 폴더 탭 연동 · 연속 다단 2단 시험지 PDF
+                학년별 어휘·각주·지문 길이 실측 반영 · 문항 JSON 저장·불러오기 · 연속 다단 2단 시험지 PDF
               </p>
             </div>
           </div>
@@ -13185,28 +12477,33 @@ ${sanitizeInputText(passage, 8000)}`;
               {darkMode ? "🌙 다크모드" : "☀️ 라이트모드"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setBankModalTab("sheets");
-                setBankModalOpen(true);
+            <input
+              ref={bankJsonInputRef}
+              type="file"
+              accept=".json,application/json"
+              aria-label="문항 JSON 파일 선택"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                handleImportBankJsonFile(f);
               }}
-              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer flex items-center gap-1.5"
-            >
-              📊 시트 연동
-              {gasWebhookUrl && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400" title="구글 시트 연결됨" />
-              )}
-            </button>
-
+            />
             <button
               type="button"
-              onClick={() => setEvalModalOpen(true)}
-              disabled={isBusy}
-              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 disabled:opacity-40 transition cursor-pointer"
-              title="정답을 아는 문항으로 AI 검증 정확도와 형식 오류율을 잽니다"
+              onClick={() => handleExportBankJson("all")}
+              title="보관함의 모든 문항을 JSON 파일로 저장합니다"
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer"
             >
-              🧪 품질 점검
+              ⬇️ JSON 저장
+            </button>
+            <button
+              type="button"
+              onClick={() => bankJsonInputRef.current?.click()}
+              title="저장해 둔 JSON 파일의 문항을 보관함에 추가합니다(같은 문항은 건너뜀)"
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-sky-500/20 text-sky-200 border border-sky-400/35 hover:bg-sky-500/30 transition cursor-pointer"
+            >
+              ⬆️ JSON 불러오기
             </button>
 
             <button
@@ -13298,7 +12595,7 @@ ${sanitizeInputText(passage, 8000)}`;
             </div>
           </div>
 
-          {/* 출제 문항 자동 보관 폴더 & 출처 태그 지정 바 (+ 구글 시트 즉시 동기화) */}
+          {/* 출제 문항 자동 보관 폴더 & 출처 태그 지정 바 (+ 폴더 JSON 저장) */}
           <div className="p-3.5 rounded-2xl mb-4 bg-slate-900/90 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span className="text-xs font-extrabold text-purple-300">📁 보관 폴더:</span>
@@ -13324,27 +12621,11 @@ ${sanitizeInputText(passage, 8000)}`;
               </button>
               <button
                 type="button"
-                disabled={isSyncingSheets}
-                onClick={() => {
-                  if (!gasWebhookUrl) {
-                    setBankModalTab("sheets");
-                    setBankModalOpen(true);
-                    return;
-                  }
-                  handlePushFolderToSheets(activeFolder);
-                }}
-                title={
-                  gasWebhookUrl
-                    ? `'${activeFolder}' 폴더를 구글 시트 동명 탭으로 즉시 동기화합니다`
-                    : "구글 시트 폴더 연동 설정 열기"
-                }
-                className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                onClick={() => handleExportBankJson(activeFolder)}
+                title={`'${activeFolder}' 폴더의 문항만 JSON 파일로 저장합니다`}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 cursor-pointer"
               >
-                {isSyncingSheets
-                  ? "⏳ 동기화..."
-                  : gasWebhookUrl
-                  ? `☁️ '${activeFolder}' 시트 전송`
-                  : "📊 시트 연동"}
+                ⬇️ 폴더 JSON
               </button>
             </div>
 
@@ -13984,6 +13265,20 @@ ${sanitizeInputText(passage, 8000)}`;
               </div>
             </div>
 
+            <div className="mb-2.5 p-2.5 rounded-xl bg-slate-900/60 border border-slate-700">
+              <DifficultyControls
+                season={diffSeason}
+                band={diffBand}
+                autoFix={diffAutoFix}
+                sepAvailable={false}
+                onChange={(patch) => {
+                  if (patch.season !== undefined) setDiffSeason(patch.season);
+                  if (patch.band !== undefined) setDiffBand(patch.band);
+                  if (patch.autoFix !== undefined) setDiffAutoFix(patch.autoFix);
+                }}
+              />
+            </div>
+
             {showTopicInput && (
               <div className="flex flex-col sm:flex-row gap-2 mb-2.5 p-3 rounded-xl bg-blue-950/30 border border-blue-400/30">
                 <input
@@ -14016,6 +13311,9 @@ ${sanitizeInputText(passage, 8000)}`;
               placeholder="수능·모의고사 수준 영어 지문을 붙여넣거나 상단 [기출 샘플] / [AI 지문 생성]을 눌러보세요..."
               className="w-full p-4 rounded-2xl bg-slate-900 border border-slate-700 text-white leading-relaxed focus:border-purple-400 outline-none resize-y font-serif"
             />
+            {passage.trim().length >= 40 && (
+              <DifficultyReport text={passage} season={diffSeason} grade={targetGrade} band={diffBand} type={difficultyType} />
+            )}
             <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1">
               <span>
                 {wordCount === 0

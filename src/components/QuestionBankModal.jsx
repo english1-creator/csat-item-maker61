@@ -12,7 +12,6 @@ import { HWPX_PAPERS, buildExamHwpxBlob, wrapHwpxInZip } from "../hwpx/basicHwpx
 import { WONANJI_META_FIELDS, WONANJI_PREF_STORAGE_KEY, buildWonanjiHwpxBlob, wonanjiMissingMeta } from "../hwpx/wonanjiBuilder.jsx"; // @split-import
 import { HWPX_WONANJI_KITS } from "../hwpx/wonanjiKits.jsx"; // @split-import
 import { copyTextSafe, sanitizeInputText, saveBlobFile, toSafeFileName } from "../runtime/artifactBridge.jsx"; // @split-import
-import { GAS_FOLDER_SYNC_CODE, buildCsvFromBankItems, buildTsvFromBankItems } from "../sheets/sheetsSync.jsx"; // @split-import
 import { safeLoadStorage, safeSaveStorage } from "../utils/storage.jsx"; // @split-import
 // @split-body-start
 function QuestionBankModal({
@@ -33,21 +32,13 @@ function QuestionBankModal({
   onToggleIncludeSolution,
   continuousColumnFlow = true,
   onToggleContinuousColumnFlow,
-  gasWebhookUrl = "",
-  onSaveGasWebhookUrl,
-  gasAutoSync = false,
-  onToggleGasAutoSync,
-  isSyncingSheets = false,
-  sheetSyncInfo = null,
-  onPingGoogleSheets,
-  onPushFolderToSheets,
-  onPullFolderFromSheets,
   onToggleCart,
   onMoveCartItem,
   onClearCart,
   onDeleteBankItem,
   onClearBank,
-  onImportBankJson,
+  onExportBankJson,
+  onImportBankJsonFile,
   onLoadItemToEditor,
   onBatchUpdateBankItems,
   showToast,
@@ -80,9 +71,6 @@ function QuestionBankModal({
   }, [hwpxTemplate, wonanjiMeta]);
   const similarityIndex = useMemo(() => (isOpen ? buildSimilarityIndex(bank || []) : null), [isOpen, bank]);
   const [pdfProgressText, setPdfProgressText] = useState("");
-  const [urlDraft, setUrlDraft] = useState(gasWebhookUrl || "");
-  const [sheetTargetFolder, setSheetTargetFolder] = useState("all");
-  const [showGasCodeGuide, setShowGasCodeGuide] = useState(!gasWebhookUrl);
   const fileInputRef = useRef(null);
   const pdfStageRef = useRef(null);
 
@@ -91,9 +79,8 @@ function QuestionBankModal({
       setActiveTab(initialTab);
       setConfirmClearBank(false);
       setEditingMetaId(null);
-      setUrlDraft(gasWebhookUrl || "");
     }
-  }, [isOpen, initialTab, gasWebhookUrl]);
+  }, [isOpen, initialTab]);
 
   const folderCounts = useMemo(() => {
     const counts = { all: bank.length };
@@ -496,33 +483,10 @@ function QuestionBankModal({
     handleDownloadPdf();
   };
 
-  const handleExportBackupJson = () => {
-    if (bank.length === 0) {
-      showToast("백업할 문항이 없습니다.");
-      return;
-    }
-    saveBlobFile(
-      new Blob([JSON.stringify(bank, null, 2)], { type: "application/json;charset=utf-8" }),
-      `CSAT_문제은행백업_${new Date().toISOString().slice(0, 10)}.json`,
-      "문제 은행 JSON 백업 파일이 저장되었습니다."
-    );
-  };
-
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed)) throw new Error("잘못된 형식");
-        onImportBankJson(parsed);
-      } catch {
-        showToast("올바른 문제 은행 백업(.json) 파일이 아닙니다.");
-      }
-    };
-    reader.readAsText(file);
     e.target.value = "";
+    if (file && onImportBankJsonFile) onImportBankJsonFile(file);
   };
 
   return (
@@ -565,10 +529,10 @@ function QuestionBankModal({
         <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-950 border-b border-slate-800">
           <div>
             <h2 id="bank-modal-title" className="text-base sm:text-lg font-extrabold text-white m-0">
-              🗄️ 로컬 문제 은행 · 구글 시트 폴더 연동 & 2단 시험지 빌더
+              🗄️ 로컬 문제 은행 · JSON 저장·불러오기 & 2단 시험지 빌더
             </h2>
             <p className="text-xs text-slate-400 m-0">
-              보관 폴더 ↔ 구글 시트 탭 1:1 동기화 · JSON/CSV 백업 · 연속 다단 A4 2단 시험지 PDF 인쇄
+              폴더별 분류 · 문항 JSON 저장·불러오기 · 연속 다단 A4 2단 시험지 PDF 인쇄
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -580,20 +544,6 @@ function QuestionBankModal({
               }`}
             >
               📚 전체 보관함 ({bank.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("sheets")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "sheets"
-                  ? "bg-emerald-500 text-slate-950"
-                  : "bg-slate-800 text-emerald-300 border border-emerald-500/30"
-              }`}
-            >
-              <span>📊 구글 시트 연동</span>
-              {gasWebhookUrl && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-              )}
             </button>
             <button
               type="button"
@@ -616,287 +566,7 @@ function QuestionBankModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {activeTab === "sheets" ? (
-            <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-slate-950 to-slate-900 border border-emerald-500/35 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">📊</span>
-                      <h3 className="m-0 text-sm sm:text-base font-black text-emerald-200">
-                        보관 폴더 ↔ 구글 스프레드시트(시트 탭) 1:1 클라우드 연동
-                      </h3>
-                    </div>
-                    <p className="text-xs text-slate-300 m-0 mt-1 leading-relaxed">
-                      앱의 각 <strong>보관 폴더</strong>(예: <code>1학기 정기고사</code>, <code>모의고사 변형</code>)가 구글 스프레드시트 하단의 <strong>개별 시트 탭(Sheet Tab)</strong>으로 자동 생성되어 문항이 깔끔하게 정리됩니다. 구글 시트 셀에서 직접 발문·선지·배점·해설을 수정한 뒤 다시 앱으로 불러오는 양방향 협업을 지원합니다.
-                    </p>
-                    <p className="text-xs text-amber-300 m-0 mt-1 leading-relaxed">
-                      ⚠️ Claude 아티팩트 버전에서는 외부 서버(Apps Script) 연결이 보안상 차단됩니다. 아래 <strong>'바로 쓰는 내보내기'(복사·CSV)</strong>만 사용할 수 있습니다.
-                    </p>
-                  </div>
-                  {sheetSyncInfo?.spreadsheetName && (
-                    <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
-                      🟢 연결됨: {sheetSyncInfo.spreadsheetName}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <label
-                    htmlFor="gas-webhook-input"
-                    className="block text-xs font-extrabold text-emerald-300"
-                  >
-                    Google Apps Script 웹 앱 URL (.../exec)
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      id="gas-webhook-input"
-                      type="url"
-                      value={urlDraft}
-                      onChange={(e) => setUrlDraft(e.target.value)}
-                      placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl text-xs bg-slate-950 border border-slate-700 focus:border-emerald-400 text-white font-mono outline-none"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={isSyncingSheets}
-                        onClick={() => {
-                          if (onSaveGasWebhookUrl) onSaveGasWebhookUrl(urlDraft);
-                          if (onPingGoogleSheets) onPingGoogleSheets(urlDraft);
-                        }}
-                        className="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:opacity-40 cursor-pointer shadow"
-                      >
-                        {isSyncingSheets ? "⏳ 확인 중..." : "🔌 URL 저장 & 연결 확인"}
-                      </button>
-                      {gasWebhookUrl && (
-                        <button
-                          type="button"
-                          disabled={isSyncingSheets}
-                          onClick={() => {
-                            setUrlDraft("");
-                            if (onSaveGasWebhookUrl) onSaveGasWebhookUrl("");
-                            showToast("구글 시트 웹앱 URL 연결을 해제했습니다.");
-                          }}
-                          className="px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:text-rose-300 cursor-pointer"
-                        >
-                          연결 해제
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(gasAutoSync)}
-                      onChange={() => onToggleGasAutoSync && onToggleGasAutoSync()}
-                      className="accent-emerald-400 w-4 h-4"
-                    />
-                    <span>⚡ 새 문항 출제 완료 시 현재 보관 폴더의 구글 시트 탭에 자동 기록</span>
-                  </label>
-
-                  {sheetSyncInfo?.lastSyncedAt && (
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      최근 동기화: {sheetSyncInfo.lastSyncedAt}
-                    </span>
-                  )}
-                </div>
-
-                {Array.isArray(sheetSyncInfo?.tabs) && sheetSyncInfo.tabs.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-extrabold text-emerald-300">
-                      구글 시트 내 폴더 탭 현황:
-                    </span>
-                    {sheetSyncInfo.tabs.map((tb) => (
-                      <span
-                        key={tb.name}
-                        className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-emerald-200 border border-emerald-500/30"
-                      >
-                        📁 {tb.name} ({tb.count}문항)
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 양방향 폴더 동기화 실행 패널 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-                  <div className="text-xs font-extrabold text-cyan-300">
-                    ☁️ 양방향 클라우드 폴더 동기화 (Apps Script 웹앱)
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400 shrink-0">대상 폴더:</span>
-                    <select
-                      value={sheetTargetFolder}
-                      onChange={(e) => setSheetTargetFolder(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-white cursor-pointer"
-                    >
-                      <option value="all">
-                        전체 보관 폴더 ({folders.length}개 폴더 → 각 시트 탭 자동 생성)
-                      </option>
-                      {folders.map((fname) => (
-                        <option key={fname} value={fname}>
-                          📁 {fname} ({folderCounts[fname] || 0}문항)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={isSyncingSheets || !urlDraft.trim()}
-                      onClick={() => {
-                        if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                          onSaveGasWebhookUrl(urlDraft);
-                        }
-                        if (onPushFolderToSheets) {
-                          onPushFolderToSheets(sheetTargetFolder, urlDraft);
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
-                    >
-                      ☁️ 구글 시트로 내보내기 (앱 → 시트)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSyncingSheets || !urlDraft.trim()}
-                      onClick={() => {
-                        if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                          onSaveGasWebhookUrl(urlDraft);
-                        }
-                        if (onPullFolderFromSheets) {
-                          onPullFolderFromSheets(sheetTargetFolder, urlDraft);
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 disabled:opacity-40 cursor-pointer"
-                    >
-                      📥 구글 시트에서 불러오기 (시트 → 앱)
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
-                    • <strong>내보내기</strong>: 문항ID 기준으로 기존 행은 업데이트하고 새 문항만 추가합니다(중복 방지).<br />
-                    • <strong>불러오기</strong>: 시트의 모든 폴더 탭과 셀에서 직접 수정한 발문·선지·배점·해설을 앱 보관함에 즉시 반영합니다.
-                  </p>
-                </div>
-
-                {/* 무설치 즉시 호환: TSV 복사 & UTF-8 CSV 다운로드 */}
-                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="text-xs font-extrabold text-amber-300">
-                      ⚡ URL 설정 없이 바로 쓰는 구글 시트·엑셀 내보내기
-                    </div>
-                    <p className="text-[11px] text-slate-400 m-0 leading-relaxed">
-                      웹앱 배포 전에도 선택한 폴더({sheetTargetFolder === "all" ? `전체 ${bank.length}문항` : `'${sheetTargetFolder}' ${folderCounts[sheetTargetFolder] || 0}문항`})를 클립보드로 복사해 빈 구글 시트(<code>sheets.new</code>)의 <strong>A1 셀에 그대로 붙여넣기(Ctrl+V)</strong> 하거나 CSV 파일로 내려받을 수 있습니다.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetItems =
-                          sheetTargetFolder === "all"
-                            ? bank
-                            : bank.filter((b) => (b.folder || "기본 보관함") === sheetTargetFolder);
-                        if (targetItems.length === 0) {
-                          showToast("선택한 폴더에 내보낼 문항이 없습니다.");
-                          return;
-                        }
-                        if (copyTextSafe(buildTsvFromBankItems(targetItems))) {
-                          showToast(
-                            `${targetItems.length}문항이 시트 표 형식으로 복사되었습니다! 구글 시트 A1 셀에 Ctrl+V 해보세요.`
-                          );
-                        }
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-800 text-amber-200 border border-amber-400/35 hover:bg-slate-700 cursor-pointer"
-                    >
-                      📋 구글 시트 붙여넣기용 복사
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetItems =
-                          sheetTargetFolder === "all"
-                            ? bank
-                            : bank.filter((b) => (b.folder || "기본 보관함") === sheetTargetFolder);
-                        if (targetItems.length === 0) {
-                          showToast("선택한 폴더에 내보낼 문항이 없습니다.");
-                          return;
-                        }
-                        const label = sheetTargetFolder === "all" ? "전체폴더" : sheetTargetFolder;
-                        saveBlobFile(
-                          new Blob([buildCsvFromBankItems(targetItems)], { type: "text/csv;charset=utf-8" }),
-                          `CSAT_폴더_${toSafeFileName(label)}_${new Date().toISOString().slice(0, 10)}.csv`,
-                          `'${label}' 구글 시트·엑셀 호환 .CSV 파일이 저장되었습니다.`
-                        );
-                      }}
-                      className="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 cursor-pointer"
-                    >
-                      💾 폴더 .CSV 파일 다운로드
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 1분 완성 Apps Script 코드 복사 도우미 */}
-              <div className="p-4 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowGasCodeGuide((v) => !v)}
-                    className="text-xs sm:text-sm font-extrabold text-indigo-300 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>📜 1분 완성! 내 구글 시트에 폴더 연동 스크립트 설치하는 법</span>
-                    <span>{showGasCodeGuide ? "▴" : "▾"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (copyTextSafe(GAS_FOLDER_SYNC_CODE)) {
-                        showToast("Google Apps Script 코드가 복사되었습니다! Apps Script 편집기에 붙여넣으세요.");
-                      }
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
-                  >
-                    📋 Apps Script 코드 원클릭 복사
-                  </button>
-                </div>
-
-                {showGasCodeGuide && (
-                  <div className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-                    <ol className="list-decimal list-inside space-y-1 m-0 pl-1">
-                      <li>
-                        연동할 새 구글 스프레드시트를 열고 상단 메뉴에서{" "}
-                        <strong className="text-white">[확장 프로그램] → [Apps Script]</strong>를 클릭합니다.
-                      </li>
-                      <li>
-                        열린 편집기의 기존 코드를 지우고 우측 상단{" "}
-                        <strong className="text-indigo-300">[📋 Apps Script 코드 원클릭 복사]</strong>{" "}
-                        버튼을 눌러 붙여넣은 뒤 저장(<code>Ctrl+S</code>)합니다.
-                      </li>
-                      <li>
-                        우측 상단 <strong className="text-white">[배포] → [새 배포]</strong> 클릭 → 유형 선택(톱니바퀴):{" "}
-                        <strong className="text-emerald-300">[웹 앱]</strong>, 액세스 권한:{" "}
-                        <strong className="text-amber-300">[모든 사용자(Anyone)]</strong> 선택 후 배포합니다.
-                      </li>
-                      <li>
-                        발급된 <code>https://script.google.com/macros/s/.../exec</code> 주소를 복사해 위 입력창에 넣고{" "}
-                        <strong className="text-emerald-300">[🔌 URL 저장 & 연결 확인]</strong>을 누르면 보관 폴더가 시트 탭과 연결됩니다!
-                      </li>
-                    </ol>
-                    <pre className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
-                      {GAS_FOLDER_SYNC_CODE}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : activeTab === "history" ? (
+          {activeTab === "history" ? (
             <div>
               {/* 폴더 관리 및 분류 탭 바 */}
               <div className="p-3.5 rounded-xl mb-3 bg-slate-950/90 border border-slate-800 space-y-2.5">
@@ -907,24 +577,10 @@ function QuestionBankModal({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={isSyncingSheets}
-                      onClick={() => {
-                        if (!gasWebhookUrl) {
-                          setActiveTab("sheets");
-                          showToast("구글 시트 웹앱 URL을 먼저 설정해 주세요.");
-                          return;
-                        }
-                        if (onPushFolderToSheets) {
-                          onPushFolderToSheets(selectedFolder);
-                        }
-                      }}
+                      onClick={() => onExportBankJson && onExportBankJson(selectedFolder)}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 cursor-pointer"
                     >
-                      {isSyncingSheets
-                        ? "⏳ 시트 동기화 중..."
-                        : selectedFolder === "all"
-                        ? "☁️ 전체 폴더 구글시트 전송"
-                        : `☁️ '${selectedFolder}' 시트 탭 전송`}
+                      {selectedFolder === "all" ? "⬇️ 전체 JSON 저장" : `⬇️ '${selectedFolder}' JSON 저장`}
                     </button>
                     {selectedFolder !== "all" &&
                       selectedFolder !== "기본 보관함" &&
@@ -1077,7 +733,7 @@ function QuestionBankModal({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json"
+                    accept=".json,application/json"
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -1086,14 +742,7 @@ function QuestionBankModal({
                     onClick={() => fileInputRef.current?.click()}
                     className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 cursor-pointer"
                   >
-                    📂 백업 불러오기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportBackupJson}
-                    className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-500/20 text-blue-200 border border-blue-400/35 cursor-pointer"
-                  >
-                    💾 JSON 파일 백업
+                    ⬆️ JSON 불러오기
                   </button>
                   {bank.length > 0 && (
                     <button

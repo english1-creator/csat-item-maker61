@@ -6,16 +6,16 @@ import { PIPELINE_LEVELS, StatusBadge, formatAiCallRange } from "./components/re
 import { BlueprintPlannerPanel, QuestionResultCard } from "./components/resultCard.jsx"; // @split-import
 import { GRADE_BENCHMARKS } from "./config/gradeBenchmarks.jsx"; // @split-import
 import { BATCH_PRESETS, GROUPS, STEM_PRESETS, TYPE_META } from "./config/stemPresets.jsx"; // @split-import
-import { BANK_STORAGE_KEY, CART_STORAGE_KEY, DEFAULT_FOLDERS, DRAFT_STORAGE_KEY, FOLDERS_STORAGE_KEY, GAS_SYNC_PREF_STORAGE_KEY, QUEUE_STORAGE_KEY, UI_PREF_STORAGE_KEY, parseTagList } from "./config/storageKeys.jsx"; // @split-import
+import { BANK_STORAGE_KEY, CART_STORAGE_KEY, DEFAULT_FOLDERS, DRAFT_STORAGE_KEY, FOLDERS_STORAGE_KEY, QUEUE_STORAGE_KEY, UI_PREF_STORAGE_KEY, parseTagList } from "./config/storageKeys.jsx"; // @split-import
 import { MULTI_PASSAGE_SAMPLE, buildTeacherRegenDirective, cleanPassageForTargetType, collapseToSingleParagraph, formatItemToText, getSamplePassage, getTypeHint, normalizeQuestionResult, parseMultiPassagesFromText, resolveAnswerIndex, splitPassageAndFootnotes, validateQuestionStructure } from "./data/samplePassages.jsx"; // @split-import
-import { EvalModal } from "./features/evalModal.jsx"; // @split-import
 import { FIELD_STATS_MAX_PER_ITEM, FIELD_TARGET_BANDS, FieldCalibrationHint, buildFieldCalibrationDirective, computeFieldCalibration } from "./features/fieldStats.jsx"; // @split-import
 import { compareItemsForSimilarity } from "./features/similarity.jsx"; // @split-import
+import { DIFFICULTY_BANDS, DIFFICULTY_SEASONS, DifficultyControls, DifficultyReport, buildDifficultyDirective, buildDifficultyFixPrompt, compareToTarget, measurePassage, resolveDifficultyTarget } from "./features/difficulty.jsx"; // @split-import
 import { BLIND_SOLVER_SCHEMA, BLIND_SOLVER_SYSTEM_PROMPT, CRITIC_AUDIT_SCHEMA, CRITIC_AUDIT_SYSTEM_PROMPT, CRITIC_REFINER_SCHEMA, buildBlindTestSheet, buildCriticRefinerPrompt } from "./prompts/agentPrompts.jsx"; // @split-import
 import { CSAT_RESPONSE_SCHEMA, buildSystemPrompt } from "./prompts/kicePrompts.jsx"; // @split-import
 import { BLUEPRINT_PLANNER_SCHEMA, BLUEPRINT_PLANNER_SYSTEM_PROMPT, extractQuestionFootprint } from "./prompts/plannerPrompts.jsx"; // @split-import
 import { ArtifactStatusChip, artifactDbPersist, copyTextSafe, hydrateArtifactDb, sanitizeInputText, saveBlobFile, setArtifactToastHandler } from "./runtime/artifactBridge.jsx"; // @split-import
-import { callGasWebhook, loadGasWebhookUrl, reconstructItemFromSheetRow, saveGasWebhookUrl, serializeItemForSheetSync, validateGasWebhookUrl } from "./sheets/sheetsSync.jsx"; // @split-import
+import { bankJsonFileName, buildBankJsonExport, describeImportResult, mergeBankItems, parseBankJsonText, readTextFile } from "./features/bankJson.jsx"; // @split-import
 import { BANK_MAX_ITEMS, compactBankItemForStorage, compactQueueItemForStorage, safeLoadStorage, safeSaveStorage } from "./utils/storage.jsx"; // @split-import
 // @split-body-start
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -31,16 +31,6 @@ export default function App() {
         agenticMode: true,
         targetGrade: 3,
         continuousColumnFlow: true,
-      }),
-    []
-  );
-  const initialGasPrefs = useMemo(
-    () =>
-      safeLoadStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-        autoSync: false,
-        spreadsheetName: "",
-        lastSyncedAt: "",
-        tabs: [],
       }),
     []
   );
@@ -104,19 +94,18 @@ export default function App() {
   const [targetGrade, setTargetGrade] = useState(
     initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
   );
+  const [diffSeason, setDiffSeason] = useState(
+    DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+  );
+  const [diffBand, setDiffBand] = useState(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
+  const [diffAutoFix, setDiffAutoFix] = useState(initialPrefs.diffAutoFix !== undefined ? Boolean(initialPrefs.diffAutoFix) : true);
   const [continuousColumnFlow, setContinuousColumnFlow] = useState(
     initialPrefs.continuousColumnFlow !== undefined
       ? Boolean(initialPrefs.continuousColumnFlow)
       : true
   );
-  const [gasWebhookUrl, setGasWebhookUrl] = useState(() => loadGasWebhookUrl());
-  const [gasAutoSync, setGasAutoSync] = useState(Boolean(initialGasPrefs.autoSync));
-  const [isSyncingSheets, setIsSyncingSheets] = useState(false);
-  const [sheetSyncInfo, setSheetSyncInfo] = useState({
-    spreadsheetName: initialGasPrefs.spreadsheetName || "",
-    lastSyncedAt: initialGasPrefs.lastSyncedAt || "",
-    tabs: initialGasPrefs.tabs || [],
-  });
+  const bankJsonInputRef = useRef(null);
+  const importedIdsRef = useRef(new Set());
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -138,7 +127,6 @@ export default function App() {
   const customApiKey = "";
 
   const [bankModalOpen, setBankModalOpen] = useState(false);
-  const [evalModalOpen, setEvalModalOpen] = useState(false);
   const [bankModalTab, setBankModalTab] = useState("history");
   const [examTitle, setExamTitle] = useState("2027학년도 수능·학평 대비 영어 실전 모의고사");
   const [includeSolutionInExam, setIncludeSolutionInExam] = useState(false);
@@ -163,17 +151,11 @@ export default function App() {
       fieldTargetBand,
       targetGrade,
       continuousColumnFlow,
+      diffSeason,
+      diffBand,
+      diffAutoFix,
     });
-  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow]);
-
-  useEffect(() => {
-    safeSaveStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-      autoSync: gasAutoSync,
-      spreadsheetName: sheetSyncInfo.spreadsheetName || "",
-      lastSyncedAt: sheetSyncInfo.lastSyncedAt || "",
-      tabs: sheetSyncInfo.tabs || [],
-    });
-  }, [gasAutoSync, sheetSyncInfo]);
+  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
 
   useEffect(() => {
     safeSaveStorage(DRAFT_STORAGE_KEY, {
@@ -351,168 +333,56 @@ export default function App() {
       };
       setQuestionBank((prev) => [entry, ...prev].slice(0, BANK_MAX_ITEMS));
 
-      // 구글 시트 자동 기록(Auto-Sync)이 켜져 있으면 해당 보관 폴더 이름의 시트 탭에 백그라운드 업서트
-      if (gasAutoSync && gasWebhookUrl && !validateGasWebhookUrl(gasWebhookUrl)) {
-        callGasWebhook(gasWebhookUrl, {
-          action: "push",
-          folders: [folderToSave],
-          items: [serializeItemForSheetSync(entry)],
-        })
-          .then((res) => {
-            const nowStr = new Date().toLocaleTimeString("ko-KR", { hour12: false });
-            setSheetSyncInfo((prev) => ({
-              ...prev,
-              spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-              lastSyncedAt: nowStr,
-            }));
-          })
-          .catch(() => {
-            // 오프라인 또는 일시적 웹앱 오류 시 로컬 저장은 안전하게 유지
-          });
-      }
-
       return newId;
     },
-    [targetGrade, activeFolder, activeTagsInput, gasAutoSync, gasWebhookUrl]
+    [targetGrade, activeFolder, activeTagsInput]
   );
 
-  const handleSaveGasUrl = useCallback((nextUrl) => {
-    const clean = (nextUrl || "").trim();
-    setGasWebhookUrl(clean);
-    saveGasWebhookUrl(clean);
-  }, []);
-
-  const handlePingGoogleSheets = useCallback(
-    async (overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
+  const handleExportBankJson = useCallback(
+    (scope = "all") => {
+      const items =
+        scope === "all" ? questionBank : questionBank.filter((it) => (it.folder || "기본 보관함") === scope);
+      if (items.length === 0) {
+        showToast(scope === "all" ? "저장할 문항이 없습니다." : `'${scope}' 폴더에 저장할 문항이 없습니다.`);
         return;
       }
-      setIsSyncingSheets(true);
-      try {
-        const res = await callGasWebhook(targetUrl, { action: "ping" });
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo({
-          spreadsheetName: res.spreadsheetName || "Google Spreadsheet",
-          lastSyncedAt: nowStr,
-          tabs: Array.isArray(res.tabs) ? res.tabs : [],
-        });
-        showToast(
-          `구글 시트 '${res.spreadsheetName || "연동 시트"}' 연결 성공! (${
-            res.tabs?.length || 0
-          }개 폴더 탭 확인)`
-        );
-      } catch (e) {
-        showToast(`시트 연결 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
-      }
+      const payload = buildBankJsonExport({ items, folders: scope === "all" ? folders : [scope], scope });
+      saveBlobFile(
+        new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }),
+        bankJsonFileName(scope),
+        `${items.length}문항을 JSON 파일로 저장했습니다.`
+      );
     },
-    [gasWebhookUrl, showToast]
+    [questionBank, folders, showToast]
   );
 
-  const handlePushFolderToSheets = useCallback(
-    async (targetFolder = "all", overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
-        return;
+  const handleImportBankJsonText = useCallback(
+    (text) => {
+      const parsed = parseBankJsonText(text);
+      if (parsed.error) {
+        showToast(parsed.error);
+        return null;
       }
-
-      const targetFoldersList =
-        targetFolder === "all" ? folders : [targetFolder];
-      const itemsToPush =
-        targetFolder === "all"
-          ? questionBank
-          : questionBank.filter((it) => (it.folder || "기본 보관함") === targetFolder);
-
-      setIsSyncingSheets(true);
-      try {
-        const res = await callGasWebhook(targetUrl, {
-          action: "push",
-          folders: targetFoldersList,
-          items: itemsToPush.map(serializeItemForSheetSync),
-        });
-        const pingRes = await callGasWebhook(targetUrl, { action: "ping" }).catch(() => null);
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo((prev) => ({
-          spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-          lastSyncedAt: nowStr,
-          tabs: pingRes?.tabs || prev.tabs,
-        }));
-        showToast(
-          `구글 시트 전송 완료! (신규 ${res.insertedCount || 0}건 추가 · 기존 ${
-            res.updatedCount || 0
-          }건 업데이트)`
-        );
-      } catch (e) {
-        showToast(`구글 시트 내보내기 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
-      }
+      const res = mergeBankItems(questionBank, parsed.items, BANK_MAX_ITEMS);
+      importedIdsRef.current = new Set(parsed.items.map((it) => it.id));
+      setQuestionBank(res.next);
+      setFolders((prev) => [...new Set([...prev, ...parsed.folders])]);
+      showToast(describeImportResult(res, parsed.invalid));
+      return res;
     },
-    [gasWebhookUrl, folders, questionBank, showToast]
+    [questionBank, showToast]
   );
 
-  const handlePullFolderFromSheets = useCallback(
-    async (targetFolder = "all", overrideUrl = null) => {
-      const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-      const err = validateGasWebhookUrl(targetUrl);
-      if (err) {
-        showToast(err);
-        return;
-      }
-
-      setIsSyncingSheets(true);
+  const handleImportBankJsonFile = useCallback(
+    async (file) => {
+      if (!file) return;
       try {
-        const res = await callGasWebhook(targetUrl, {
-          action: "pull",
-          targetFolder,
-        });
-
-        const pulledFolders = Array.isArray(res.folders) ? res.folders : [];
-        if (pulledFolders.length > 0) {
-          setFolders((prev) => [...new Set([...prev, ...pulledFolders])]);
-        }
-
-        const pulledRows = Array.isArray(res.rows) ? res.rows : [];
-        const reconstructed = pulledRows.map(reconstructItemFromSheetRow);
-
-        if (reconstructed.length > 0) {
-          setQuestionBank((prev) => {
-            const incomingMap = new Map(reconstructed.map((it) => [it.id, it]));
-            const updatedExisting = prev.map((oldIt) =>
-              incomingMap.has(oldIt.id) ? incomingMap.get(oldIt.id) : oldIt
-            );
-            const existingIdSet = new Set(prev.map((it) => it.id));
-            const brandNew = reconstructed.filter((it) => !existingIdSet.has(it.id));
-            return [...brandNew, ...updatedExisting].slice(0, BANK_MAX_ITEMS);
-          });
-        }
-
-        const nowStr = new Date().toLocaleString("ko-KR", { hour12: false });
-        setSheetSyncInfo((prev) => ({
-          spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-          lastSyncedAt: nowStr,
-          tabs: pulledFolders.map((fname) => ({
-            name: fname,
-            count: reconstructed.filter((it) => it.folder === fname).length,
-          })),
-        }));
-
-        showToast(
-          `구글 시트 동기화 완료! 폴더 탭 ${pulledFolders.length}개 · 문항 ${reconstructed.length}건을 불러왔습니다.`
-        );
+        handleImportBankJsonText(await readTextFile(file));
       } catch (e) {
-        showToast(`구글 시트 불러오기 실패: ${e.message}`);
-      } finally {
-        setIsSyncingSheets(false);
+        showToast(e.message || "파일을 읽지 못했습니다.");
       }
     },
-    [gasWebhookUrl, showToast]
+    [handleImportBankJsonText, showToast]
   );
 
   const handleCreateFolder = useCallback(
@@ -588,7 +458,9 @@ export default function App() {
     const prevIds = seenBankIdsRef.current;
     seenBankIdsRef.current = new Set(questionBank.map((it) => it.id));
     if (!prevIds) return;
-    const added = questionBank.filter((it) => !prevIds.has(it.id));
+    const imported = importedIdsRef.current;
+    importedIdsRef.current = new Set();
+    const added = questionBank.filter((it) => !prevIds.has(it.id) && !imported.has(it.id));
     if (added.length === 0 || added.length > 5) return;
     const hits = [];
     added.forEach((a) =>
@@ -1722,6 +1594,38 @@ export default function App() {
     showToast("진행 중인 AI 요청을 취소했습니다.");
   };
 
+  const difficultyType = generationMode === "single" ? currentType : null;
+  const difficultyTarget = useMemo(
+    () => (diffSeason === "off" ? null : resolveDifficultyTarget({ season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType })),
+    [diffSeason, targetGrade, diffBand, difficultyType]
+  );
+
+  const runDifficultyCheck = async (text, target) => {
+    if (!target) return { text, rows: [], fixed: false };
+    const rows = compareToTarget(measurePassage(text), target);
+    const critical = rows.filter((r) => r.status !== "ok" && ["words", "avg_sent", "fk"].includes(r.key));
+    if (!diffAutoFix || critical.length === 0) return { text, rows, fixed: false };
+    const fixedRaw = await callAiWithResilience({
+      modelTier: AI_STAGE_TIERS.passage,
+      stage: "passage",
+      payload: {
+        contents: [{ parts: [{ text: buildDifficultyFixPrompt(text, rows, target) }] }],
+        generationConfig: { temperature: 0.3 },
+      },
+      customApiKey,
+    });
+    const fixedText = collapseToSingleParagraph(fixedRaw.trim());
+    const rows2 = compareToTarget(measurePassage(fixedText), target);
+    const bad = (r) => r.filter((x) => x.status !== "ok").length;
+    return bad(rows2) <= bad(rows) ? { text: fixedText, rows: rows2, fixed: true } : { text, rows, fixed: false };
+  };
+
+  const difficultyToast = (check) => {
+    if (!check.rows.length) return "";
+    const ok = check.rows.filter((r) => r.status === "ok").length;
+    return ` 난이도 실측 ${ok}/${check.rows.length}개 지표 적합${check.fixed ? " (1회 자동 재작성 반영)" : ""}.`;
+  };
+
   const handleGeneratePassage = async () => {
     if (!topicKeyword.trim()) {
       setErrorMsg("생성할 지문의 중심 소재나 키워드를 입력해 주세요.");
@@ -1734,7 +1638,9 @@ export default function App() {
       const isPractical =
         generationMode === "single" && (currentType === "purpose" || currentType === "mood");
       const isSummary = generationMode === "single" && currentType === "summary";
-      const targetLenStr = isPractical
+      const targetLenStr = difficultyTarget
+        ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}단어`
+        : isPractical
         ? `${bench.wordRange.practical}단어`
         : isSummary
         ? `${bench.wordRange.summary}단어`
@@ -1749,7 +1655,9 @@ export default function App() {
 3. 소재·담화 전개: ${bench.syntaxAndThemes} (명시적 응집 장치인 지시사·대명사·연결어를 자연스럽게 포함하여 변형 출제가 용이하도록 설계)
 4. 어휘 수준 및 각주(* 단어: 뜻) 규칙: ${bench.vocabPolicy}
    - 각주가 필요한 단어가 있을 경우 본문 바로 다음 줄에 "* word1: 한국어 뜻 ** word2: 한국어 뜻" 형식으로만 표기하십시오.
-5. 마크다운 제목이나 부연 설명 없이 오직 영어 지문(및 필요한 경우 하단 * 각주 줄)만 출력하십시오.`;
+5. 마크다운 제목이나 부연 설명 없이 오직 영어 지문(및 필요한 경우 하단 * 각주 줄)만 출력하십시오.${
+        difficultyTarget ? `\n\n${buildDifficultyDirective(difficultyTarget)}\n(위 난이도 수치가 앞의 일반 규격과 다르면 수치를 우선합니다.)` : ""
+      }`;
 
       const rawText = await callAiWithResilience({
         modelTier: AI_STAGE_TIERS.passage,
@@ -1760,10 +1668,11 @@ export default function App() {
         },
         customApiKey,
       });
-      setPassage(collapseToSingleParagraph(rawText.trim()));
+      const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+      setPassage(check.text);
       setShowTopicInput(false);
       setTopicKeyword("");
-      showToast(`${bench.label} 실제 기출 규격(${targetLenStr}, 단일 문단) 영어 지문이 생성되었습니다.`);
+      showToast(`${bench.label} 실제 기출 규격(${targetLenStr}, 단일 문단) 영어 지문이 생성되었습니다.${difficultyToast(check)}`);
     } catch (err) {
       setErrorMsg("지문 생성 실패: " + err.message);
     } finally {
@@ -1785,11 +1694,17 @@ export default function App() {
       const prompt = `아래 영어 지문의 핵심 논지와 문장 간 논리 결속 구조는 그대로 유지하되, [${bench.examRef} (${bench.label} / ${bench.cefr})] 실제 기출 수준에 완벽히 부합하도록 재작성(Paraphrase & Level-Calibrate)하라.
 
 <학년별 실측 변환 규격>
-1. 목표 본문 분량 및 단일 문단 원칙: ${bench.wordRange.idealMin}~${bench.wordRange.idealMax}단어, 중간 줄바꿈 없는 '하나의 단일 문단(Single Paragraph)'으로 작성
+1. 목표 본문 분량 및 단일 문단 원칙: ${
+        difficultyTarget
+          ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}`
+          : `${bench.wordRange.idealMin}~${bench.wordRange.idealMax}`
+      }단어, 중간 줄바꿈 없는 '하나의 단일 문단(Single Paragraph)'으로 작성
 2. 목표 통사·구문 복잡도: ${bench.sentenceWords}
 3. 어휘 천장 및 하단 각주(* 단어: 뜻) 규칙: ${bench.vocabPolicy}
    - 해당 학년 교육과정 어휘 수준을 넘는 단어가 쓰였다면 본문 마지막 줄에 "* word: 한국어 뜻" 각주를 실제 모의고사/수능 시험지 형식으로 첨부하라.
-4. 부가 설명 없이 재작성된 영어 본문(및 필요한 경우 하단 * 각주 줄)만 출력하라.
+4. 부가 설명 없이 재작성된 영어 본문(및 필요한 경우 하단 * 각주 줄)만 출력하라.${
+        difficultyTarget ? `\n\n${buildDifficultyDirective(difficultyTarget)}\n(위 난이도 수치가 앞의 일반 규격과 다르면 수치를 우선한다.)` : ""
+      }
 
 [원본 지문]
 ${sanitizeInputText(passage, 8000)}`;
@@ -1803,8 +1718,9 @@ ${sanitizeInputText(passage, 8000)}`;
         },
         customApiKey,
       });
-      setPassage(collapseToSingleParagraph(rawText.trim()));
-      showToast(`${bench.label}(${bench.examRef} 기준, 단일 문단)으로 지문이 재조정되었습니다.`);
+      const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+      setPassage(check.text);
+      showToast(`${bench.label}(${bench.examRef} 기준, 단일 문단)으로 지문이 재조정되었습니다.${difficultyToast(check)}`);
     } catch (e) {
       setErrorMsg("난이도 변환 실패: " + e.message);
     } finally {
@@ -2343,15 +2259,6 @@ ${sanitizeInputText(passage, 8000)}`;
         </div>
       )}
 
-      <EvalModal
-        isOpen={evalModalOpen}
-        onClose={() => setEvalModalOpen(false)}
-        questionBank={questionBank}
-        requestBlindSolverAPI={requestBlindSolverAPI}
-        requestSingleQuestionAPI={requestSingleQuestionAPI}
-        showToast={showToast}
-      />
-
       <QuestionBankModal
         isOpen={bankModalOpen}
         initialTab={bankModalTab}
@@ -2370,15 +2277,8 @@ ${sanitizeInputText(passage, 8000)}`;
         onToggleIncludeSolution={() => setIncludeSolutionInExam((v) => !v)}
         continuousColumnFlow={continuousColumnFlow}
         onToggleContinuousColumnFlow={() => setContinuousColumnFlow((v) => !v)}
-        gasWebhookUrl={gasWebhookUrl}
-        onSaveGasWebhookUrl={handleSaveGasUrl}
-        gasAutoSync={gasAutoSync}
-        onToggleGasAutoSync={() => setGasAutoSync((v) => !v)}
-        isSyncingSheets={isSyncingSheets}
-        sheetSyncInfo={sheetSyncInfo}
-        onPingGoogleSheets={handlePingGoogleSheets}
-        onPushFolderToSheets={handlePushFolderToSheets}
-        onPullFolderFromSheets={handlePullFolderFromSheets}
+        onExportBankJson={handleExportBankJson}
+        onImportBankJsonFile={handleImportBankJsonFile}
         onToggleCart={handleToggleCart}
         onMoveCartItem={(idx, dir) => {
           setCartIds((prev) => {
@@ -2402,17 +2302,6 @@ ${sanitizeInputText(passage, 8000)}`;
           setQuestionBank([]);
           setCartIds([]);
           showToast("보관함이 초기화되었습니다.");
-        }}
-        onImportBankJson={(imported) => {
-          const existingIds = new Set(questionBank.map((x) => x.id));
-          const validNew = imported.filter((x) => x && x.id && x.result && !existingIds.has(x.id));
-          const overflow = Math.max(0, validNew.length + questionBank.length - BANK_MAX_ITEMS);
-          setQuestionBank((prev) => [...validNew, ...prev].slice(0, BANK_MAX_ITEMS));
-          showToast(
-            overflow > 0
-              ? `${validNew.length}개 병합 · 보관 한도(${BANK_MAX_ITEMS})를 넘은 오래된 ${overflow}문항은 제외되었습니다.`
-              : `${validNew.length}개의 문항을 보관함에 병합했습니다.`
-          );
         }}
         onBatchUpdateBankItems={handleBatchUpdateBankItems}
         onLoadItemToEditor={(item) => {
@@ -2453,7 +2342,7 @@ ${sanitizeInputText(passage, 8000)}`;
                 </span>
               </div>
               <p className="text-xs text-slate-400 m-0 hidden sm:block">
-                학년별 어휘·각주·지문 길이 실측 반영 · 구글 시트 폴더 탭 연동 · 연속 다단 2단 시험지 PDF
+                학년별 어휘·각주·지문 길이 실측 반영 · 문항 JSON 저장·불러오기 · 연속 다단 2단 시험지 PDF
               </p>
             </div>
           </div>
@@ -2487,28 +2376,33 @@ ${sanitizeInputText(passage, 8000)}`;
               {darkMode ? "🌙 다크모드" : "☀️ 라이트모드"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setBankModalTab("sheets");
-                setBankModalOpen(true);
+            <input
+              ref={bankJsonInputRef}
+              type="file"
+              accept=".json,application/json"
+              aria-label="문항 JSON 파일 선택"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                handleImportBankJsonFile(f);
               }}
-              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer flex items-center gap-1.5"
-            >
-              📊 시트 연동
-              {gasWebhookUrl && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400" title="구글 시트 연결됨" />
-              )}
-            </button>
-
+            />
             <button
               type="button"
-              onClick={() => setEvalModalOpen(true)}
-              disabled={isBusy}
-              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 disabled:opacity-40 transition cursor-pointer"
-              title="정답을 아는 문항으로 AI 검증 정확도와 형식 오류율을 잽니다"
+              onClick={() => handleExportBankJson("all")}
+              title="보관함의 모든 문항을 JSON 파일로 저장합니다"
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer"
             >
-              🧪 품질 점검
+              ⬇️ JSON 저장
+            </button>
+            <button
+              type="button"
+              onClick={() => bankJsonInputRef.current?.click()}
+              title="저장해 둔 JSON 파일의 문항을 보관함에 추가합니다(같은 문항은 건너뜀)"
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-sky-500/20 text-sky-200 border border-sky-400/35 hover:bg-sky-500/30 transition cursor-pointer"
+            >
+              ⬆️ JSON 불러오기
             </button>
 
             <button
@@ -2600,7 +2494,7 @@ ${sanitizeInputText(passage, 8000)}`;
             </div>
           </div>
 
-          {/* 출제 문항 자동 보관 폴더 & 출처 태그 지정 바 (+ 구글 시트 즉시 동기화) */}
+          {/* 출제 문항 자동 보관 폴더 & 출처 태그 지정 바 (+ 폴더 JSON 저장) */}
           <div className="p-3.5 rounded-2xl mb-4 bg-slate-900/90 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span className="text-xs font-extrabold text-purple-300">📁 보관 폴더:</span>
@@ -2626,27 +2520,11 @@ ${sanitizeInputText(passage, 8000)}`;
               </button>
               <button
                 type="button"
-                disabled={isSyncingSheets}
-                onClick={() => {
-                  if (!gasWebhookUrl) {
-                    setBankModalTab("sheets");
-                    setBankModalOpen(true);
-                    return;
-                  }
-                  handlePushFolderToSheets(activeFolder);
-                }}
-                title={
-                  gasWebhookUrl
-                    ? `'${activeFolder}' 폴더를 구글 시트 동명 탭으로 즉시 동기화합니다`
-                    : "구글 시트 폴더 연동 설정 열기"
-                }
-                className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                onClick={() => handleExportBankJson(activeFolder)}
+                title={`'${activeFolder}' 폴더의 문항만 JSON 파일로 저장합니다`}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 cursor-pointer"
               >
-                {isSyncingSheets
-                  ? "⏳ 동기화..."
-                  : gasWebhookUrl
-                  ? `☁️ '${activeFolder}' 시트 전송`
-                  : "📊 시트 연동"}
+                ⬇️ 폴더 JSON
               </button>
             </div>
 
@@ -3286,6 +3164,20 @@ ${sanitizeInputText(passage, 8000)}`;
               </div>
             </div>
 
+            <div className="mb-2.5 p-2.5 rounded-xl bg-slate-900/60 border border-slate-700">
+              <DifficultyControls
+                season={diffSeason}
+                band={diffBand}
+                autoFix={diffAutoFix}
+                sepAvailable={false}
+                onChange={(patch) => {
+                  if (patch.season !== undefined) setDiffSeason(patch.season);
+                  if (patch.band !== undefined) setDiffBand(patch.band);
+                  if (patch.autoFix !== undefined) setDiffAutoFix(patch.autoFix);
+                }}
+              />
+            </div>
+
             {showTopicInput && (
               <div className="flex flex-col sm:flex-row gap-2 mb-2.5 p-3 rounded-xl bg-blue-950/30 border border-blue-400/30">
                 <input
@@ -3318,6 +3210,9 @@ ${sanitizeInputText(passage, 8000)}`;
               placeholder="수능·모의고사 수준 영어 지문을 붙여넣거나 상단 [기출 샘플] / [AI 지문 생성]을 눌러보세요..."
               className="w-full p-4 rounded-2xl bg-slate-900 border border-slate-700 text-white leading-relaxed focus:border-purple-400 outline-none resize-y font-serif"
             />
+            {passage.trim().length >= 40 && (
+              <DifficultyReport text={passage} season={diffSeason} grade={targetGrade} band={diffBand} type={difficultyType} />
+            )}
             <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1">
               <span>
                 {wordCount === 0

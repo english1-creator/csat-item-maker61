@@ -11,8 +11,6 @@ const DRAFT_STORAGE_KEY = "csat_engine_draft_state_v40";
 const UI_PREF_STORAGE_KEY = "csat_engine_ui_prefs_v40";
 const FOLDERS_STORAGE_KEY = "csat_engine_folders_v53";
 const QUEUE_STORAGE_KEY = "csat_engine_multi_queue_v53";
-const GAS_URL_STORAGE_KEY = "csat_engine_gas_webhook_url";
-const GAS_SYNC_PREF_STORAGE_KEY = "csat_engine_gas_sync_prefs_v54";
 
 const DEFAULT_FOLDERS = [
   "기본 보관함",
@@ -38,4 +36,4 @@ function parseTagList(rawInput) {
 }
 
 // @split-body-end
-export { BANK_STORAGE_KEY, CART_STORAGE_KEY, DRAFT_STORAGE_KEY, UI_PREF_STORAGE_KEY, FOLDERS_STORAGE_KEY, QUEUE_STORAGE_KEY, GAS_URL_STORAGE_KEY, GAS_SYNC_PREF_STORAGE_KEY, DEFAULT_FOLDERS, parseTagList }; // @split-export
+export { BANK_STORAGE_KEY, CART_STORAGE_KEY, DRAFT_STORAGE_KEY, UI_PREF_STORAGE_KEY, FOLDERS_STORAGE_KEY, QUEUE_STORAGE_KEY, DEFAULT_FOLDERS, parseTagList }; // @split-export

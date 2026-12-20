@@ -4,7 +4,7 @@ import fs from "node:fs";
 const scenario = process.argv[2];
 const dom = new JSDOM("<!doctype html><html><head></head><body><div id='root'></div></body></html>", { url: "https://artifact.test/", pretendToBeVisual: true });
 const g = globalThis;
-for (const k of ["window","document","navigator","localStorage","sessionStorage","HTMLElement","Node","DOMParser","XMLSerializer","getComputedStyle","requestAnimationFrame","MutationObserver"]) { try { g[k] = dom.window[k]; } catch {} }
+for (const k of ["window","document","navigator","localStorage","sessionStorage","HTMLElement","Node","DOMParser","XMLSerializer","getComputedStyle","requestAnimationFrame","MutationObserver","FileReader"]) { try { g[k] = dom.window[k]; } catch {} }
 g.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.scrollTo = () => {};
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -86,12 +86,13 @@ if (scenario === "calib") {
   localStorage.setItem("csat_engine_question_bank_v33", JSON.stringify([topicItem]));
   localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast" }));
 }
-if (scenario === "layout_ui" || scenario === "blueprint" || scenario === "sheets" || scenario === "infosheet") {
+if (scenario === "layout_ui" || scenario === "bankjson" || scenario === "blueprint" || scenario === "sheets" || scenario === "infosheet") {
   const extra = [1, 6, 1, 6, 1, 6, 1].map((src, k) => ({ ...bankItems[src], id: `q_mv_${k}`, createdAt: 1700000500000 + k }));
   const all = [...bankItems, ...extra];
   localStorage.setItem("csat_engine_question_bank_v33", JSON.stringify(all));
   localStorage.setItem("csat_engine_cart_ids_v33", JSON.stringify(all.map((b) => b.id)));
 }
+if (scenario === "difficulty") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast", targetGrade: 1 }));
 if (scenario === "similar_new") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast" }));
 if (scenario === "light") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ agenticMode: true, pipelineLevel: "light" }));
 const React = await import("react");
@@ -358,59 +359,6 @@ if (scenario === "progress") {
   const r0 = mod.AI_CALL_STATS.repairs;
   try { await mod.callAiWithResilience({ payload }); } catch {}
   check("형식 수리 통계 집계", mod.AI_CALL_STATS.repairs === r0 + 1 && mod.AI_CALL_STATS.repairFailures >= 1);
-}
-
-if (scenario === "eval") {
-  await act(async () => { await sleep(300); });
-  await clickBy((b) => b.textContent.includes("🧪 품질 점검"), "품질 점검");
-  check("품질 점검 창 열림", !!document.querySelector('[role="dialog"][aria-label="품질 점검"]'));
-  const P = "Many students believe that rereading a textbook is the best way to prepare for an exam. However, studies show that testing yourself is far more effective.";
-  const mk = (n, type, ans) => ({ name: `케이스${n}`, type, passage: P + " " + n, options: ["a" + n, "b" + n, "c" + n, "d" + n, "e" + n], answer: ans });
-  const json = JSON.stringify({ cases: [mk(1, "topic", 1), mk(2, "title", "③"), mk(3, "claim", 5), { type: "zzz", passage: "x", options: [], answer: 9 }] });
-  const ta = document.getElementById("eval-paste");
-  const setTa = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set;
-  await act(async () => { setTa.call(ta, json); ta.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
-  await clickBy((b) => b.textContent.includes("붙여넣은 JSON 추가"), "JSON 추가");
-  const dlg = () => document.querySelector('[role="dialog"][aria-label="품질 점검"]').textContent;
-  check("3문항 불러오고 잘못된 1개는 오류 표시", dlg().includes("평가 세트 (3문항") && dlg().includes("알 수 없는 유형 코드"), "");
-  check("예상 호출 수 표시(3회)", dlg().includes("예상 Claude 호출: 약 3회"));
-  // 수험생 AI: 케이스1 정답(1), 케이스2 정답(3), 케이스3 오답(2)
-  sampleImpl = async (input) => {
-    const text = Array.isArray(input) ? input.map((m) => m.content).join("\n") : input;
-    const pick = text.includes("a1") ? 1 : text.includes("a2") ? 3 : 2;
-    return { text: JSON.stringify({ selected_option_number: pick, confidence_score: 80 + pick, reasoning_trace: "r", option_evaluations: {}, has_ambiguity: false, ambiguity_report: "" }), truncated: false };
-  };
-  const c0 = calls.sample.length;
-  await clickBy((b) => b.textContent.includes("품질 점검 시작"), "시작");
-  check("시작 전 확인 단계", dlg().includes("진행할까요?") && calls.sample.length === c0);
-  await clickBy((b) => b.textContent.trim() === "시작", "확인 시작");
-  await act(async () => { await sleep(800); });
-  check("정답 일치율 66.7% (2/3)", dlg().includes("66.7%") && dlg().includes("2/3"), "");
-  check("호출 3회", calls.sample.length - c0 === 3, `calls=${calls.sample.length - c0}`);
-  const runs = JSON.parse(localStorage.getItem("csat_engine_eval_runs_v56") || "[]");
-  check("점검 기록 저장(정답 일치율·모델 설정)", runs.length === 1 && runs[0].accuracy === 66.7 && runs[0].tiers.draft === "complex", JSON.stringify(runs[0]).slice(0, 120));
-  check("평가 세트 저장(다음 방문)", JSON.parse(localStorage.getItem("csat_engine_eval_set_v56") || "[]").length === 3);
-
-  // 생성 형식 점검 포함 재실행
-  const cb = [...document.querySelectorAll('[role="dialog"] input[type="checkbox"]')][0];
-  await act(async () => { cb.click(); });
-  check("생성 포함 시 예상 호출 9회", dlg().includes("약 9회"));
-  sampleImpl = async (input) => {
-    const text = Array.isArray(input) ? input.map((m) => m.content).join("\n") : input;
-    if (text.includes("selected_option_number")) return { text: JSON.stringify({ selected_option_number: 1, confidence_score: 90, reasoning_trace: "r", option_evaluations: {}, has_ambiguity: false, ambiguity_report: "" }), truncated: false };
-    const o = ["opt one", "opt two", "opt three", "opt four", "opt five"];
-    return { text: JSON.stringify({ is_suitable: true, question: "다음 글의 주제로 가장 적절한 것은?", modified_passage: P, options: o, answer: o[0], explanation: "e", points: 2 }), truncated: false };
-  };
-  const c1 = calls.sample.length;
-  await clickBy((b) => b.textContent.includes("품질 점검 시작"), "시작");
-  await clickBy((b) => b.textContent.trim() === "시작", "확인 시작");
-  await act(async () => { await sleep(1500); });
-  check("생성 형식 오류율·자기 일치 표시", dlg().includes("생성 형식 오류율") && /자기 일치\s*100%/.test(dlg().replace(/\s+/g, " ")), dlg().replace(/\s+/g, " ").match(/생성 형식 오류율.{0,60}/)?.[0]);
-  check("생성 포함 호출 9회", calls.sample.length - c1 === 9, `calls=${calls.sample.length - c1}`);
-  await clickBy((b) => b.textContent.includes("결과 CSV 저장"), "CSV");
-  await act(async () => { await sleep(200); });
-  const csv = calls.downloads.find((d) => d.filename.startsWith("CSAT_품질점검_"));
-  check("결과 CSV 저장", !!csv && csv.size > 50, csv?.filename);
 }
 
 if (scenario === "field") {
@@ -739,6 +687,116 @@ if (scenario === "infosheet") {
   const spec2 = mod.buildInfosheetSpec({ cartItems: items14(), blueprint: JSON.parse(localStorage.getItem("csat_engine_blueprint_v59") || "{}"), rubric: JSON.parse(localStorage.getItem("csat_engine_rubric_v60")), meta: { ...JSON.parse(localStorage.getItem("csat_engine_infosheet_v61")), pointsMode: "level" } });
   check("난이도별 배점 모드: 상4/중3.5/하3", spec2.objective.every((o) => o.points === { 상: 4, 중: 3.5, 하: 3 }[o.level]) && spec2.objective.every((o) => o.answer >= 1 && o.answer <= 5));
   function items14() { const bank = JSON.parse(localStorage.getItem("csat_engine_question_bank_v33")); return JSON.parse(localStorage.getItem("csat_engine_cart_ids_v33")).map((id) => bank.find((b) => b.id === id)); }
+}
+
+if (scenario === "difficulty") {
+  await act(async () => { await sleep(300); });
+  const P = mod.EXAM_DIFFICULTY_PROFILES;
+  check("프로파일: 3월 고1·2·3 실측 / 9월은 미입력", !!P.mar && ["1", "2", "3"].every((g) => P.mar.grades[g].core.words.med > 100) && P.sep === null);
+  check("실측 방향: 분량 중앙값 고1 < 고2 < 고3", P.mar.grades["1"].core.words.med < P.mar.grades["2"].core.words.med && P.mar.grades["2"].core.words.med < P.mar.grades["3"].core.words.med);
+  const sent = "Students often mistake familiarity with genuine knowledge when they review passively without testing themselves. ";
+  const body = sent.repeat(8).trim();
+  const m1 = mod.measurePassage(body + "\n* familiarity: 친숙함 ** passively: 수동적으로");
+  check("실측: 단어 수·문장 수·각주 수", m1.words === 8 * 14 && m1.sentences === 8 && m1.footnotes === 2 && m1.avg_sent === 14, JSON.stringify(m1));
+  check("실측: 각주 줄은 본문 단어에서 제외", mod.measurePassage(body).words === m1.words);
+  const tE = mod.resolveDifficultyTarget({ season: "mar", grade: 3, band: "easy" }), tM = mod.resolveDifficultyTarget({ season: "mar", grade: 3, band: "mid" }), tH = mod.resolveDifficultyTarget({ season: "mar", grade: 3, band: "hard" });
+  check("밴드: 쉬움 < 표준 < 어려움 (분량·FK)", tE.metrics.words.center < tM.metrics.words.center && tM.metrics.words.center < tH.metrics.words.center && tE.metrics.fk.center <= tM.metrics.fk.center && tM.metrics.fk.center <= tH.metrics.fk.center, `${tE.metrics.words.center}/${tM.metrics.words.center}/${tH.metrics.words.center}`);
+  check("학년: 같은 밴드에서 고1 분량 < 고3 분량", mod.resolveDifficultyTarget({ season: "mar", grade: 1, band: "mid" }).metrics.words.center < tM.metrics.words.center);
+  check("유형 보정: 고3 삽입(n=2)은 분량이 더 길다", mod.resolveDifficultyTarget({ season: "mar", grade: 3, band: "mid", type: "insertion" }).metrics.words.center > tM.metrics.words.center);
+  check("sep·없는 시기는 null", mod.resolveDifficultyTarget({ season: "sep", grade: 3 }) === null);
+  const rows = mod.compareToTarget(m1, tM);
+  check("비교: 112단어는 고3 표준 대비 '낮음', 6개 지표", rows.length === 6 && rows.find((r) => r.key === "words").status === "low");
+  const dir = mod.buildDifficultyDirective(tM);
+  check("지시문: 분량·문장·FK·각주 수치 포함", /분량: \d+~\d+단어/.test(dir) && dir.includes("Flesch-Kincaid") && dir.includes("각주"), dir.slice(0, 80));
+
+  // ── UI: 컨트롤·진단 패널 ──
+  check("UI: 난이도 컨트롤 표시, 기본값 3월·표준", !!document.querySelector('[data-testid="difficulty-controls"]') && document.querySelector('select[aria-label="난이도 기준 시험"]').value === "mar" && document.querySelector('select[aria-label="난이도 수준"]').value === "mid");
+  check("UI: 9월 옵션은 비활성", document.querySelector('select[aria-label="난이도 기준 시험"] option[value="sep"]').disabled === true);
+  const ta = document.getElementById("passage-textarea");
+  const setVal = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set;
+  await act(async () => { setVal.call(ta, body); ta.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+  const rep = document.querySelector('[data-testid="difficulty-report"]');
+  check("UI: 지문 입력 시 실측 진단 패널(분량 '낮음')", !!rep && rep.textContent.includes("분량(단어)") && rep.textContent.includes("낮음"), rep?.textContent.slice(0, 60));
+
+  // ── 생성 흐름: 지시문 주입 + 범위 밖이면 1회 재작성 ──
+  const mk = (n, per) => Array.from({ length: Math.ceil(n / per) }, () => "Many students believe that careful planning guarantees steady progress, yet unexpected obstacles frequently reshape their original intentions and strategies".split(" ").slice(0, per).join(" ") + ".").join(" ");
+  let seen = [];
+  sampleImpl = async (input) => { seen.push(typeof input === "string" ? input : JSON.stringify(input)); return { text: seen.length === 1 ? mk(60, 12) : mk(138, 20), truncated: false }; };
+  await clickBy((b) => b.textContent.includes("AI 지문 생성"), "AI 지문 생성");
+  const topic = document.querySelector('input[aria-label="생성할 지문 주제어"]');
+  const setIn = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+  await act(async () => { setIn.call(topic, "확증 편향"); topic.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+  await clickBy((b) => /지문 작성$/.test(b.textContent.trim()), "지문 작성");
+  await act(async () => { await sleep(400); });
+  check("생성 프롬프트에 3월 고1 난이도 지시문 포함", seen[0]?.includes("난이도 목표") && seen[0].includes("3월 모의고사") && seen[0].includes("고1"), seen[0]?.slice(0, 40));
+  check("범위 밖(60단어) → 1회 자동 재작성 호출, 총 2회", seen.length === 2 && seen[1].includes("벗어난 지표"), `calls=${seen.length}`);
+  const after = mod.measurePassage(document.getElementById("passage-textarea").value);
+  check("재작성 결과가 반영되어 목표에 가까워짐", after.words > 120, `words=${after.words}`);
+
+  // 자동 재작성을 끄면 1회만 호출
+  seen = [];
+  sampleImpl = async (input) => { seen.push(typeof input === "string" ? input : JSON.stringify(input)); return { text: mk(60, 12), truncated: false }; };
+  const cb = [...document.querySelectorAll('[data-testid="difficulty-controls"] input[type="checkbox"]')][0];
+  await act(async () => { cb.click(); });
+  await clickBy((b) => /지문 작성$/.test(b.textContent.trim()) || b.textContent.includes("AI 지문 생성"), "again");
+  const topic2 = document.querySelector('input[aria-label="생성할 지문 주제어"]');
+  if (topic2) { await act(async () => { setIn.call(topic2, "수면 부채"); topic2.dispatchEvent(new dom.window.Event("input", { bubbles: true })); }); await clickBy((b) => /지문 작성$/.test(b.textContent.trim()), "작성2"); await act(async () => { await sleep(300); }); }
+  check("자동 재작성 끔 → AI 1회만 호출", seen.length === 1, `calls=${seen.length}`);
+  const prefs = JSON.parse(localStorage.getItem("csat_engine_ui_prefs_v40"));
+  check("설정 저장(시기·밴드·자동 재작성)", prefs.diffSeason === "mar" && prefs.diffBand === "mid" && prefs.diffAutoFix === false, JSON.stringify(prefs));
+}
+
+if (scenario === "bankjson") {
+  await act(async () => { await sleep(300); });
+  const bodyText = () => document.body.textContent;
+  check("시트 연동 UI 제거", !bodyText().includes("시트 연동") && !bodyText().includes("구글 시트"));
+  const startBank = JSON.parse(localStorage.getItem("csat_engine_question_bank_v33"));
+  // 순수 함수
+  const exp = mod.buildBankJsonExport({ items: startBank.slice(0, 2), folders: ["기본 보관함"], scope: "all" });
+  check("내보내기 형식: format·version·count·items", exp.format === "csat-item-bank" && exp.version === 1 && exp.count === 2 && exp.items.length === 2);
+  const p1 = mod.parseBankJsonText(JSON.stringify(exp));
+  check("새 형식 불러오기", !p1.error && p1.items.length === 2 && p1.folders.includes("기본 보관함"));
+  const p2 = mod.parseBankJsonText(JSON.stringify(startBank.slice(0, 3)));
+  check("예전 백업(배열) 불러오기", !p2.error && p2.items.length === 3);
+  check("JSON 아님 → 안내", /JSON 형식이 아닙니다/.test(mod.parseBankJsonText("not json").error || ""));
+  check("다른 형식 파일 거부", !!mod.parseBankJsonText(JSON.stringify({ format: "other", items: [] })).error);
+  const p3 = mod.parseBankJsonText(JSON.stringify([{ foo: 1 }, { ...startBank[0], id: undefined, folder: "" }]));
+  check("형식 오류 제외·id 자동 부여·기본 폴더", p3.items.length === 1 && p3.invalid === 1 && p3.items[0].id.startsWith("q_import_") && p3.items[0].folder === "기본 보관함");
+  const m = mod.mergeBankItems(startBank, [startBank[0], { ...startBank[0], id: "q_new_1", createdAt: 1 }], startBank.length);
+  check("병합: 중복 건너뜀·한도 초과 시 오래된 것 제외", m.added === 1 && m.skipped === 1 && m.overflow === 1 && m.next.length === startBank.length && !m.next.some((x) => x.id === "q_new_1"));
+
+  // 헤더 버튼으로 전체 저장
+  await clickBy((b) => b.textContent.trim() === "⬇️ JSON 저장", "JSON 저장");
+  await act(async () => { await sleep(300); });
+  const dl = calls.downloads.find((d) => /^CSAT_문항_전체_\d{4}-\d{2}-\d{2}\.json$/.test(d.filename));
+  const saved = dl ? JSON.parse(await dl.blob.text()) : null;
+  check("헤더 '⬇️ JSON 저장' → 전체 문항 파일", !!saved && saved.items.length === startBank.length && saved.format === "csat-item-bank", dl?.filename);
+  // 폴더 저장
+  await clickBy((b) => b.textContent.trim() === "⬇️ 폴더 JSON", "폴더 JSON");
+  await act(async () => { await sleep(300); });
+  check("폴더 JSON 저장", calls.downloads.some((d) => /^CSAT_문항_기본_보관함_|^CSAT_문항_기본 보관함_/.test(d.filename)), calls.downloads.map((d) => d.filename).join(", "));
+
+  // 파일 업로드로 불러오기: 저장 파일 + 새 폴더 문항 2개
+  const extra = [0, 1].map((k) => ({ ...startBank[k], id: `q_up_${k}`, folder: "업로드 폴더", createdAt: 1800000000000 + k }));
+  const upload = { ...saved, items: [...saved.items.slice(0, 3), ...extra], folders: [...saved.folders, "업로드 폴더"] };
+  const input = document.querySelector('input[type="file"][aria-label="문항 JSON 파일 선택"]');
+  const file = new dom.window.File([JSON.stringify(upload)], "bank.json", { type: "application/json" });
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  await act(async () => { input.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(400); });
+  const after = JSON.parse(localStorage.getItem("csat_engine_question_bank_v33"));
+  check("업로드: 새 문항 2개 추가, 중복 3개 건너뜀", after.length === startBank.length + 2 && after.filter((x) => x.id.startsWith("q_up_")).length === 2, `len=${after.length}`);
+  check("업로드 안내 메시지", bodyText().includes("2문항을 불러왔습니다") && bodyText().includes("이미 있는 3문항은 건너뜀"), document.querySelector("[aria-live=polite]")?.textContent);
+  check("업로드한 폴더가 폴더 목록에 추가", JSON.parse(localStorage.getItem("csat_engine_folders_v53") || "[]").includes("업로드 폴더"));
+
+  // 잘못된 파일
+  const bad = new dom.window.File(["{oops"], "bad.json", { type: "application/json" });
+  Object.defineProperty(input, "files", { value: [bad], configurable: true });
+  await act(async () => { input.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(300); });
+  check("잘못된 파일 → 안내, 보관함 그대로", bodyText().includes("JSON 형식이 아닙니다") && JSON.parse(localStorage.getItem("csat_engine_question_bank_v33")).length === after.length);
+
+  // 보관함 창 안의 버튼
+  await clickBy((b) => b.textContent.trim().startsWith("🗄️ 문제 은행"), "보관함 열기");
+  check("보관함 창: 시트 탭 없음, JSON 저장·불러오기 버튼 있음", !!document.querySelector('[role="dialog"]') && ![...document.querySelectorAll("button")].some((b) => b.textContent.includes("구글 시트")) && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("전체 JSON 저장")) && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("JSON 불러오기")));
 }
 
 console.log("react errors:", errors.filter((e) => !e.includes("not wrapped in act")).slice(0, 5));

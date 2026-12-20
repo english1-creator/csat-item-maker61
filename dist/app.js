@@ -7263,8 +7263,6 @@
   var UI_PREF_STORAGE_KEY = "csat_engine_ui_prefs_v40";
   var FOLDERS_STORAGE_KEY = "csat_engine_folders_v53";
   var QUEUE_STORAGE_KEY = "csat_engine_multi_queue_v53";
-  var GAS_URL_STORAGE_KEY = "csat_engine_gas_webhook_url";
-  var GAS_SYNC_PREF_STORAGE_KEY = "csat_engine_gas_sync_prefs_v54";
   var DEFAULT_FOLDERS = [
     "\uAE30\uBCF8 \uBCF4\uAD00\uD568",
     "1\uD559\uAE30 \uC815\uAE30\uACE0\uC0AC",
@@ -7988,7 +7986,7 @@ ${body}`;
   }
 
   // src/components/QuestionBankModal.jsx
-  var import_react22 = __toESM(require_react(), 1);
+  var import_react21 = __toESM(require_react(), 1);
 
   // src/components/printSheet.jsx
   var import_react5 = __toESM(require_react(), 1);
@@ -12341,385 +12339,6 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     return { blob, kinds: blocks.map((b) => b.kind) };
   }
 
-  // src/sheets/sheetsSync.jsx
-  var import_react21 = __toESM(require_react(), 1);
-  function loadGasWebhookUrl() {
-    try {
-      const raw = localStorage.getItem(GAS_URL_STORAGE_KEY);
-      if (!raw) return "";
-      if (raw.startsWith('"')) {
-        const parsed = JSON.parse(raw);
-        return typeof parsed === "string" ? parsed.trim() : "";
-      }
-      return raw.trim();
-    } catch {
-      return "";
-    }
-  }
-  function saveGasWebhookUrl(url) {
-    try {
-      localStorage.setItem(GAS_URL_STORAGE_KEY, JSON.stringify((url || "").trim()));
-    } catch {
-    }
-  }
-  function escapeCsvCell(val) {
-    if (val === null || val === void 0) return '""';
-    let str = String(val).replace(/\r?\n/g, " ").trim();
-    if (/^[=+\-@]/.test(str)) {
-      str = "'" + str;
-    }
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  function escapeTsvCell(val) {
-    if (val === null || val === void 0) return "";
-    let str = String(val).replace(/[\t\r\n]+/g, " ").trim();
-    if (/^[=+\-@]/.test(str)) {
-      str = "'" + str;
-    }
-    return str;
-  }
-  var SHEET_EXPORT_HEADERS = [
-    "\uBB38\uD56DID",
-    "\uC0DD\uC131\uC77C\uC2DC",
-    "\uBCF4\uAD00\uD3F4\uB354",
-    "\uCD9C\uCC98\uD0DC\uADF8",
-    "\uD559\uB144\uC218\uC900",
-    "\uC720\uD615\uCF54\uB4DC",
-    "\uC720\uD615\uBA85",
-    "\uBC30\uC810",
-    "\uB09C\uC774\uB3C4\uC9C0\uC218",
-    "\uBC1C\uBB38",
-    "\uC8FC\uC5B4\uC9C4\uBB38\uC7A5",
-    "\uCD9C\uC81C\uC9C0\uBB38",
-    "\uC694\uC57D\uBB38",
-    "\uC120\uD0DD\uC9C0\u2460",
-    "\uC120\uD0DD\uC9C0\u2461",
-    "\uC120\uD0DD\uC9C0\u2462",
-    "\uC120\uD0DD\uC9C0\u2463",
-    "\uC120\uD0DD\uC9C0\u2464",
-    "\uC815\uB2F5",
-    "\uD575\uC2EC\uB2E8\uC11C",
-    "\uC0C1\uC138\uD574\uC124"
-  ];
-  function flattenBankItemToRow(item) {
-    const res = item?.result || {};
-    const opts = Array.isArray(res.options) ? res.options : [];
-    const createdStr = item?.createdAt ? new Date(item.createdAt).toLocaleString("ko-KR", { hour12: false }) : "";
-    const passageText = item?.type === "ordering" && res.passage_structure ? [
-      res.passage_structure.intro ? `[\uB3C4\uC785] ${res.passage_structure.intro}` : "",
-      res.passage_structure.A ? `(A) ${res.passage_structure.A}` : "",
-      res.passage_structure.B ? `(B) ${res.passage_structure.B}` : "",
-      res.passage_structure.C ? `(C) ${res.passage_structure.C}` : ""
-    ].filter(Boolean).join(" ") : res.modified_passage || item?.passage || "";
-    const pts = res.points === 3 ? 3 : 2;
-    return [
-      item?.id || "",
-      createdStr,
-      item?.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568",
-      (item?.tags || []).join(", "),
-      item?.gradeLabel || `\uACE0${item?.grade || 3}`,
-      item?.type || "custom",
-      item?.typeLabel || item?.type || "",
-      pts,
-      res.difficulty_score ?? "",
-      res.question || "",
-      res.insertion_sentence || "",
-      passageText,
-      res.summary_sentence || "",
-      opts[0] || "",
-      opts[1] || "",
-      opts[2] || "",
-      opts[3] || "",
-      opts[4] || "",
-      res.answer || "",
-      res.answer_detail || "",
-      res.explanation || ""
-    ];
-  }
-  function buildCsvFromBankItems(items) {
-    const headerLine = SHEET_EXPORT_HEADERS.map(escapeCsvCell).join(",");
-    const bodyLines = (items || []).map(
-      (it) => flattenBankItemToRow(it).map(escapeCsvCell).join(",")
-    );
-    return "\uFEFF" + [headerLine, ...bodyLines].join("\r\n");
-  }
-  function buildTsvFromBankItems(items) {
-    const headerLine = SHEET_EXPORT_HEADERS.map(escapeTsvCell).join("	");
-    const bodyLines = (items || []).map(
-      (it) => flattenBankItemToRow(it).map(escapeTsvCell).join("	")
-    );
-    return [headerLine, ...bodyLines].join("\n");
-  }
-  function validateGasWebhookUrl(url) {
-    const trimmed = (url || "").trim();
-    if (!trimmed) {
-      return "\uAD6C\uAE00 Apps Script \uC6F9 \uC571 URL\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.";
-    }
-    if (trimmed.includes("docs.google.com/spreadsheets")) {
-      return "\uAD6C\uAE00 \uC2A4\uD504\uB808\uB4DC\uC2DC\uD2B8 \uBB38\uC11C \uC8FC\uC18C\uAC00 \uC785\uB825\uB418\uC5C8\uC2B5\uB2C8\uB2E4. [\uD655\uC7A5 \uD504\uB85C\uADF8\uB7A8 > Apps Script > \uBC30\uD3EC > \uC6F9 \uC571]\uC5D0\uC11C \uBC1C\uAE09\uB41C 'https://script.google.com/macros/s/.../exec' \uC8FC\uC18C\uB97C \uC785\uB825\uD574 \uC8FC\uC138\uC694.";
-    }
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/i.test(trimmed)) {
-      return "\uC62C\uBC14\uB978 Google Apps Script \uC6F9 \uC571 \uC8FC\uC18C('https://script.google.com/macros/s/.../exec') \uD615\uC2DD\uC774 \uC544\uB2D9\uB2C8\uB2E4.";
-    }
-    return null;
-  }
-  function serializeItemForSheetSync(item) {
-    const row = flattenBankItemToRow(item);
-    return {
-      id: item.id,
-      folder: item.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568",
-      rowValues: [...row, JSON.stringify(item)]
-    };
-  }
-  function reconstructItemFromSheetRow(rowObj) {
-    let base = null;
-    if (rowObj.rawJson) {
-      try {
-        base = JSON.parse(rowObj.rawJson);
-      } catch {
-        base = null;
-      }
-    }
-    const folderName = sanitizeInputText(rowObj.folder || base?.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568", 40).trim() || "\uAE30\uBCF8 \uBCF4\uAD00\uD568";
-    const tags = rowObj.tags !== void 0 ? parseTagList(rowObj.tags) : base?.tags || [];
-    const typeCode = sanitizeInputText(rowObj.type || base?.type || "topic", 30).trim() || "topic";
-    const preset = STEM_PRESETS.find((p) => p.type === typeCode);
-    const typeLabel = rowObj.typeLabel || base?.typeLabel || preset?.label || typeCode;
-    const pts = Number(rowObj.points) === 3 ? 3 : Number(rowObj.points) === 2 ? 2 : base?.result?.points || 2;
-    const sheetOpts = Array.isArray(rowObj.options) ? rowObj.options.map((o) => String(o ?? "").trim()).filter(Boolean) : [];
-    const mergedResult = {
-      ...base?.result || { is_suitable: true },
-      is_suitable: true,
-      question: rowObj.question || base?.result?.question || preset?.value || "",
-      insertion_sentence: rowObj.insertionSentence !== void 0 && rowObj.insertionSentence !== "" ? rowObj.insertionSentence : base?.result?.insertion_sentence || null,
-      modified_passage: typeCode === "ordering" ? base?.result?.modified_passage || null : rowObj.passageText || base?.result?.modified_passage || base?.passage || "",
-      summary_sentence: rowObj.summarySentence !== void 0 && rowObj.summarySentence !== "" ? rowObj.summarySentence : base?.result?.summary_sentence || null,
-      options: sheetOpts.length === 5 ? sheetOpts : base?.result?.options || ["\u2460", "\u2461", "\u2462", "\u2463", "\u2464"],
-      answer: rowObj.answer || base?.result?.answer || "\u2460",
-      answer_detail: rowObj.answerDetail !== void 0 && rowObj.answerDetail !== "" ? rowObj.answerDetail : base?.result?.answer_detail || null,
-      explanation: rowObj.explanation !== void 0 && rowObj.explanation !== "" ? rowObj.explanation : base?.result?.explanation || "",
-      points: pts
-    };
-    return {
-      ...base || {},
-      id: rowObj.id || base?.id || `q_sheet_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: base?.createdAt || Date.now(),
-      type: typeCode,
-      typeLabel,
-      grade: base?.grade || (String(rowObj.gradeLabel || "").includes("1") ? 1 : String(rowObj.gradeLabel || "").includes("2") ? 2 : 3),
-      gradeLabel: rowObj.gradeLabel || base?.gradeLabel || "\uACE03 \uC218\uB2A5 \uC218\uC900",
-      folder: folderName,
-      tags,
-      passage: base?.passage || rowObj.passageText || "",
-      result: mergedResult
-    };
-  }
-  async function callGasWebhook(gasUrl, payloadObject, timeoutMs = 25e3) {
-    const urlErr = validateGasWebhookUrl(gasUrl);
-    if (urlErr) throw new Error(urlErr);
-    if (isArtifactSandbox()) {
-      throw new Error(
-        "Claude \uC544\uD2F0\uD329\uD2B8\uC5D0\uC11C\uB294 \uC678\uBD80 \uC11C\uBC84(Apps Script) \uC5F0\uACB0\uC774 \uBCF4\uC548\uC0C1 \uCC28\uB2E8\uB429\uB2C8\uB2E4. \uC544\uB798 '\uBC14\uB85C \uC4F0\uB294 \uB0B4\uBCF4\uB0B4\uAE30'(\uBCF5\uC0AC\xB7CSV)\uB97C \uC774\uC6A9\uD574 \uC8FC\uC138\uC694."
-      );
-    }
-    const controller = new AbortController();
-    const timerId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(gasUrl.trim(), {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payloadObject),
-        redirect: "follow",
-        signal: controller.signal
-      });
-      clearTimeout(timerId);
-      if (!res.ok) {
-        throw new Error(`\uAD6C\uAE00 \uC2DC\uD2B8 \uC6F9\uC571 \uC751\uB2F5 \uC624\uB958 (HTTP ${res.status})`);
-      }
-      const text = await res.text();
-      let parsed;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        throw new Error("\uAD6C\uAE00 \uC2DC\uD2B8 \uC6F9\uC571\uC774 JSON \uB300\uC2E0 HTML \uD398\uC774\uC9C0\uB97C \uBC18\uD658\uD588\uC2B5\uB2C8\uB2E4. \uBC30\uD3EC \uC2DC \uC561\uC138\uC2A4 \uAD8C\uD55C\uC744 '\uBAA8\uB4E0 \uC0AC\uC6A9\uC790(Anyone)'\uB85C \uC124\uC815\uD588\uB294\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
-      }
-      if (!parsed.ok) {
-        throw new Error(parsed.error || "\uAD6C\uAE00 \uC2DC\uD2B8 \uB3D9\uAE30\uD654 \uCC98\uB9AC \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.");
-      }
-      return parsed;
-    } catch (err) {
-      clearTimeout(timerId);
-      if (err.name === "AbortError") {
-        throw new Error("\uAD6C\uAE00 \uC2DC\uD2B8 \uC751\uB2F5 \uC2DC\uAC04\uC774 \uCD08\uACFC\uB418\uC5C8\uC2B5\uB2C8\uB2E4(25\uCD08).");
-      }
-      throw err;
-    }
-  }
-  var GAS_FOLDER_SYNC_CODE = [
-    "/**",
-    " * CSAT \uBB38\uD56D \uC81C\uC791 \uC5D4\uC9C4 v5.2 \u2014 \uBCF4\uAD00 \uD3F4\uB354 \u2194 \uAD6C\uAE00 \uC2DC\uD2B8 \uD0ED 1:1 \uC591\uBC29\uD5A5 \uC5F0\uB3D9 \uC2A4\uD06C\uB9BD\uD2B8",
-    " * [\uC124\uCE58 \uBC29\uBC95]",
-    " * 1. \uC0C8 \uAD6C\uAE00 \uC2A4\uD504\uB808\uB4DC\uC2DC\uD2B8 \uC5F4\uAE30 -> \uC0C1\uB2E8 \uBA54\uB274 [\uD655\uC7A5 \uD504\uB85C\uADF8\uB7A8] > [Apps Script] \uD074\uB9AD",
-    " * 2. \uAE30\uC874 \uCF54\uB4DC\uB97C \uBAA8\uB450 \uC9C0\uC6B0\uACE0 \uC774 \uCF54\uB4DC\uB97C \uBD99\uC5EC\uB123\uC740 \uB4A4 \uC800\uC7A5(Ctrl+S)",
-    " * 3. \uC6B0\uCE21 \uC0C1\uB2E8 [\uBC30\uD3EC] > [\uC0C8 \uBC30\uD3EC] -> \uC720\uD615: [\uC6F9 \uC571], \uB2E4\uC74C \uC0AC\uC6A9\uC790\uB85C \uC2E4\uD589: [\uB098], \uC561\uC138\uC2A4 \uAD8C\uD55C: [\uBAA8\uB4E0 \uC0AC\uC6A9\uC790] \uC120\uD0DD \uD6C4 \uBC30\uD3EC",
-    " * 4. \uBC1C\uAE09\uB41C \uC6F9 \uC571 URL(https://script.google.com/macros/s/.../exec)\uC744 \uC571\uC5D0 \uBD99\uC5EC\uB123\uC73C\uBA74 \uC644\uB8CC!",
-    " */",
-    "var HEADERS = [",
-    '  "\uBB38\uD56DID", "\uC0DD\uC131\uC77C\uC2DC", "\uBCF4\uAD00\uD3F4\uB354", "\uCD9C\uCC98\uD0DC\uADF8", "\uD559\uB144\uC218\uC900", "\uC720\uD615\uCF54\uB4DC", "\uC720\uD615\uBA85",',
-    '  "\uBC30\uC810", "\uB09C\uC774\uB3C4\uC9C0\uC218", "\uBC1C\uBB38", "\uC8FC\uC5B4\uC9C4\uBB38\uC7A5", "\uCD9C\uC81C\uC9C0\uBB38", "\uC694\uC57D\uBB38",',
-    '  "\uC120\uD0DD\uC9C0\u2460", "\uC120\uD0DD\uC9C0\u2461", "\uC120\uD0DD\uC9C0\u2462", "\uC120\uD0DD\uC9C0\u2463", "\uC120\uD0DD\uC9C0\u2464",',
-    '  "\uC815\uB2F5", "\uD575\uC2EC\uB2E8\uC11C", "\uC0C1\uC138\uD574\uC124", "\uC6D0\uBCF8JSON"',
-    "];",
-    "",
-    "function sanitizeTabName(name) {",
-    '  var clean = String(name || "\uAE30\uBCF8 \uBCF4\uAD00\uD568").replace(/[\\\\/?*:\\[\\]]/g, "_").trim();',
-    '  return clean ? clean.slice(0, 80) : "\uAE30\uBCF8 \uBCF4\uAD00\uD568";',
-    "}",
-    "",
-    "function ensureFolderSheet(ss, folderName) {",
-    "  var tabName = sanitizeTabName(folderName);",
-    "  var sheet = ss.getSheetByName(tabName);",
-    "  if (!sheet) {",
-    "    sheet = ss.insertSheet(tabName);",
-    "  }",
-    "  if (sheet.getLastRow() === 0 || sheet.getRange(1, 1).getValue() !== HEADERS[0]) {",
-    "    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);",
-    "    sheet.getRange(1, 1, 1, HEADERS.length)",
-    '      .setFontWeight("bold")',
-    '      .setBackground("#1e1b4b")',
-    '      .setFontColor("#ffffff");',
-    "    sheet.setFrozenRows(1);",
-    "  }",
-    "  return sheet;",
-    "}",
-    "",
-    "function jsonResponse(obj) {",
-    "  return ContentService.createTextOutput(JSON.stringify(obj))",
-    "    .setMimeType(ContentService.MimeType.JSON);",
-    "}",
-    "",
-    "function doGet(e) {",
-    "  var ss = SpreadsheetApp.getActiveSpreadsheet();",
-    "  return jsonResponse({ ok: true, spreadsheetName: ss.getName(), message: 'CSAT Folder Sync Active' });",
-    "}",
-    "",
-    "function doPost(e) {",
-    "  var lock = LockService.getScriptLock();",
-    "  lock.waitLock(15000);",
-    "  try {",
-    "    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');",
-    "    var action = body.action || 'ping';",
-    "    var ss = SpreadsheetApp.getActiveSpreadsheet();",
-    "",
-    "    if (action === 'ping') {",
-    "      var tabs = ss.getSheets()",
-    "        .filter(function(sh) { return sh.getLastRow() >= 1 && sh.getRange(1, 1).getValue() === HEADERS[0]; })",
-    "        .map(function(sh) { return { name: sh.getName(), count: Math.max(0, sh.getLastRow() - 1) }; });",
-    "      return jsonResponse({ ok: true, spreadsheetName: ss.getName(), tabs: tabs });",
-    "    }",
-    "",
-    "    if (action === 'push') {",
-    "      var folders = body.folders || [];",
-    "      var items = body.items || [];",
-    "      var grouped = {};",
-    "      folders.forEach(function(f) { grouped[sanitizeTabName(f)] = []; });",
-    "      items.forEach(function(it) {",
-    "        var f = sanitizeTabName(it.folder || '\uAE30\uBCF8 \uBCF4\uAD00\uD568');",
-    "        if (!grouped[f]) grouped[f] = [];",
-    "        grouped[f].push(it);",
-    "      });",
-    "",
-    "      var updatedCount = 0;",
-    "      var insertedCount = 0;",
-    "      Object.keys(grouped).forEach(function(tabName) {",
-    "        var sheet = ensureFolderSheet(ss, tabName);",
-    "        var list = grouped[tabName];",
-    "        if (!list || list.length === 0) return;",
-    "        var lastRow = sheet.getLastRow();",
-    "        var idMap = {};",
-    "        if (lastRow >= 2) {",
-    "          var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();",
-    "          for (var i = 0; i < ids.length; i++) {",
-    "            if (ids[i][0]) idMap[String(ids[i][0])] = i + 2;",
-    "          }",
-    "        }",
-    "        var newRows = [];",
-    "        list.forEach(function(entry) {",
-    "          var rowVals = entry.rowValues || [];",
-    "          while (rowVals.length < HEADERS.length) rowVals.push('');",
-    "          rowVals[2] = tabName;",
-    "          var existingRow = idMap[String(entry.id)];",
-    "          if (existingRow) {",
-    "            sheet.getRange(existingRow, 1, 1, HEADERS.length).setValues([rowVals.slice(0, HEADERS.length)]);",
-    "            updatedCount++;",
-    "          } else {",
-    "            newRows.push(rowVals.slice(0, HEADERS.length));",
-    "            insertedCount++;",
-    "          }",
-    "        });",
-    "        if (newRows.length > 0) {",
-    "          sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, HEADERS.length).setValues(newRows);",
-    "        }",
-    "      });",
-    "      return jsonResponse({",
-    "        ok: true,",
-    "        spreadsheetName: ss.getName(),",
-    "        insertedCount: insertedCount,",
-    "        updatedCount: updatedCount",
-    "      });",
-    "    }",
-    "",
-    "    if (action === 'pull') {",
-    "      var targetFolder = body.targetFolder || 'all';",
-    "      var pulledFolders = [];",
-    "      var pulledRows = [];",
-    "      ss.getSheets().forEach(function(sh) {",
-    "        if (sh.getLastRow() < 1) return;",
-    "        if (sh.getRange(1, 1).getValue() !== HEADERS[0]) return;",
-    "        var tabName = sh.getName();",
-    "        pulledFolders.push(tabName);",
-    "        if (targetFolder !== 'all' && tabName !== sanitizeTabName(targetFolder)) return;",
-    "        if (sh.getLastRow() < 2) return;",
-    "        var values = sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues();",
-    "        values.forEach(function(r) {",
-    "          if (!r[0] && !r[9] && !r[11]) return;",
-    "          pulledRows.push({",
-    "            id: String(r[0] || ''),",
-    "            folder: tabName,",
-    "            tags: String(r[3] || ''),",
-    "            gradeLabel: String(r[4] || ''),",
-    "            type: String(r[5] || ''),",
-    "            typeLabel: String(r[6] || ''),",
-    "            points: r[7],",
-    "            question: String(r[9] || ''),",
-    "            insertionSentence: String(r[10] || ''),",
-    "            passageText: String(r[11] || ''),",
-    "            summarySentence: String(r[12] || ''),",
-    "            options: [r[13], r[14], r[15], r[16], r[17]],",
-    "            answer: String(r[18] || ''),",
-    "            answerDetail: String(r[19] || ''),",
-    "            explanation: String(r[20] || ''),",
-    "            rawJson: String(r[21] || '')",
-    "          });",
-    "        });",
-    "      });",
-    "      return jsonResponse({",
-    "        ok: true,",
-    "        spreadsheetName: ss.getName(),",
-    "        folders: pulledFolders,",
-    "        rows: pulledRows",
-    "      });",
-    "    }",
-    "",
-    "    return jsonResponse({ ok: false, error: '\uC54C \uC218 \uC5C6\uB294 action \uC694\uCCAD\uC785\uB2C8\uB2E4: ' + action });",
-    "  } catch (err) {",
-    "    return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });",
-    "  } finally {",
-    "    lock.releaseLock();",
-    "  }",
-    "}"
-  ].join("\n");
-
   // src/components/QuestionBankModal.jsx
   function QuestionBankModal({
     isOpen,
@@ -12739,67 +12358,55 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     onToggleIncludeSolution,
     continuousColumnFlow = true,
     onToggleContinuousColumnFlow,
-    gasWebhookUrl = "",
-    onSaveGasWebhookUrl,
-    gasAutoSync = false,
-    onToggleGasAutoSync,
-    isSyncingSheets = false,
-    sheetSyncInfo = null,
-    onPingGoogleSheets,
-    onPushFolderToSheets,
-    onPullFolderFromSheets,
     onToggleCart,
     onMoveCartItem,
     onClearCart,
     onDeleteBankItem,
     onClearBank,
-    onImportBankJson,
+    onExportBankJson,
+    onImportBankJsonFile,
     onLoadItemToEditor,
     onBatchUpdateBankItems,
     showToast
   }) {
-    const [activeTab, setActiveTab] = (0, import_react22.useState)(initialTab);
-    const [searchQuery, setSearchQuery] = (0, import_react22.useState)("");
-    const [filterType, setFilterType] = (0, import_react22.useState)("all");
-    const [selectedFolder, setSelectedFolder] = (0, import_react22.useState)("all");
-    const [selectedTag, setSelectedTag] = (0, import_react22.useState)("all");
-    const [showFolderInput, setShowFolderInput] = (0, import_react22.useState)(false);
-    const [newFolderDraft, setNewFolderDraft] = (0, import_react22.useState)("");
-    const [editingMetaId, setEditingMetaId] = (0, import_react22.useState)(null);
-    const [editFolderDraft, setEditFolderDraft] = (0, import_react22.useState)("\uAE30\uBCF8 \uBCF4\uAD00\uD568");
-    const [editTagsDraft, setEditTagsDraft] = (0, import_react22.useState)("");
-    const [confirmClearBank, setConfirmClearBank] = (0, import_react22.useState)(false);
-    const [cartSubView, setCartSubView] = (0, import_react22.useState)("list");
-    const [isExportingPdf, setIsExportingPdf] = (0, import_react22.useState)(false);
-    const [isExportingHwpx, setIsExportingHwpx] = (0, import_react22.useState)(false);
-    const [hwpxPaper, setHwpxPaper] = (0, import_react22.useState)("A4");
-    const [hwpxTemplate, setHwpxTemplate] = (0, import_react22.useState)(() => {
+    const [activeTab, setActiveTab] = (0, import_react21.useState)(initialTab);
+    const [searchQuery, setSearchQuery] = (0, import_react21.useState)("");
+    const [filterType, setFilterType] = (0, import_react21.useState)("all");
+    const [selectedFolder, setSelectedFolder] = (0, import_react21.useState)("all");
+    const [selectedTag, setSelectedTag] = (0, import_react21.useState)("all");
+    const [showFolderInput, setShowFolderInput] = (0, import_react21.useState)(false);
+    const [newFolderDraft, setNewFolderDraft] = (0, import_react21.useState)("");
+    const [editingMetaId, setEditingMetaId] = (0, import_react21.useState)(null);
+    const [editFolderDraft, setEditFolderDraft] = (0, import_react21.useState)("\uAE30\uBCF8 \uBCF4\uAD00\uD568");
+    const [editTagsDraft, setEditTagsDraft] = (0, import_react21.useState)("");
+    const [confirmClearBank, setConfirmClearBank] = (0, import_react21.useState)(false);
+    const [cartSubView, setCartSubView] = (0, import_react21.useState)("list");
+    const [isExportingPdf, setIsExportingPdf] = (0, import_react21.useState)(false);
+    const [isExportingHwpx, setIsExportingHwpx] = (0, import_react21.useState)(false);
+    const [hwpxPaper, setHwpxPaper] = (0, import_react21.useState)("A4");
+    const [hwpxTemplate, setHwpxTemplate] = (0, import_react21.useState)(() => {
       const p = safeLoadStorage(WONANJI_PREF_STORAGE_KEY, {});
       return p && HWPX_WONANJI_KITS[p.template] ? p.template : "basic";
     });
-    const [wonanjiMeta, setWonanjiMeta] = (0, import_react22.useState)(() => {
+    const [wonanjiMeta, setWonanjiMeta] = (0, import_react21.useState)(() => {
       const p = safeLoadStorage(WONANJI_PREF_STORAGE_KEY, {});
       return p && typeof p.meta === "object" && p.meta ? { ...p.meta } : {};
     });
-    (0, import_react22.useEffect)(() => {
+    (0, import_react21.useEffect)(() => {
       safeSaveStorage(WONANJI_PREF_STORAGE_KEY, { template: hwpxTemplate, meta: wonanjiMeta });
     }, [hwpxTemplate, wonanjiMeta]);
-    const similarityIndex = (0, import_react22.useMemo)(() => isOpen ? buildSimilarityIndex(bank || []) : null, [isOpen, bank]);
-    const [pdfProgressText, setPdfProgressText] = (0, import_react22.useState)("");
-    const [urlDraft, setUrlDraft] = (0, import_react22.useState)(gasWebhookUrl || "");
-    const [sheetTargetFolder, setSheetTargetFolder] = (0, import_react22.useState)("all");
-    const [showGasCodeGuide, setShowGasCodeGuide] = (0, import_react22.useState)(!gasWebhookUrl);
-    const fileInputRef = (0, import_react22.useRef)(null);
-    const pdfStageRef = (0, import_react22.useRef)(null);
-    (0, import_react22.useEffect)(() => {
+    const similarityIndex = (0, import_react21.useMemo)(() => isOpen ? buildSimilarityIndex(bank || []) : null, [isOpen, bank]);
+    const [pdfProgressText, setPdfProgressText] = (0, import_react21.useState)("");
+    const fileInputRef = (0, import_react21.useRef)(null);
+    const pdfStageRef = (0, import_react21.useRef)(null);
+    (0, import_react21.useEffect)(() => {
       if (isOpen) {
         setActiveTab(initialTab);
         setConfirmClearBank(false);
         setEditingMetaId(null);
-        setUrlDraft(gasWebhookUrl || "");
       }
-    }, [isOpen, initialTab, gasWebhookUrl]);
-    const folderCounts = (0, import_react22.useMemo)(() => {
+    }, [isOpen, initialTab]);
+    const folderCounts = (0, import_react21.useMemo)(() => {
       const counts = { all: bank.length };
       folders.forEach((f) => {
         counts[f] = 0;
@@ -12810,7 +12417,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       });
       return counts;
     }, [bank, folders]);
-    const availableTags = (0, import_react22.useMemo)(() => {
+    const availableTags = (0, import_react21.useMemo)(() => {
       const tagFreq = {};
       bank.forEach((item) => {
         if (selectedFolder !== "all" && (item.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568") !== selectedFolder) {
@@ -12822,30 +12429,30 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       });
       return Object.entries(tagFreq).sort((a, b) => b[1] - a[1]).map(([tag, count]) => ({ tag, count }));
     }, [bank, selectedFolder]);
-    const baseCartItems = (0, import_react22.useMemo)(
+    const baseCartItems = (0, import_react21.useMemo)(
       () => cartIds.map((id) => bank.find((b) => b.id === id)).filter(Boolean),
       [cartIds, bank]
     );
-    const [examForm, setExamForm] = (0, import_react22.useState)("A");
-    const [formSeed, setFormSeed] = (0, import_react22.useState)(() => {
+    const [examForm, setExamForm] = (0, import_react21.useState)("A");
+    const [formSeed, setFormSeed] = (0, import_react21.useState)(() => {
       const s = safeLoadStorage(EXAM_FORM_STORAGE_KEY, {});
       return Number.isInteger(s?.seed) ? s.seed : 20261219;
     });
-    const [balanceUndo, setBalanceUndo] = (0, import_react22.useState)(null);
-    (0, import_react22.useEffect)(() => {
+    const [balanceUndo, setBalanceUndo] = (0, import_react21.useState)(null);
+    (0, import_react21.useEffect)(() => {
       safeSaveStorage(EXAM_FORM_STORAGE_KEY, { seed: formSeed });
     }, [formSeed]);
-    const formBItems = (0, import_react22.useMemo)(
+    const formBItems = (0, import_react21.useMemo)(
       () => examForm === "B" ? buildFormBItems(baseCartItems, formSeed) : null,
       [examForm, baseCartItems, formSeed]
     );
     const cartItems = examForm === "B" && formBItems ? formBItems : baseCartItems;
     const examTitle = examForm === "B" ? `${examTitleBase} (B\uD615)` : examTitleBase;
-    const paginatedPages = (0, import_react22.useMemo)(
+    const paginatedPages = (0, import_react21.useMemo)(
       () => paginateExamItems(cartItems, includeSolutionInExam, continuousColumnFlow),
       [cartItems, includeSolutionInExam, continuousColumnFlow]
     );
-    const cartStats = (0, import_react22.useMemo)(() => {
+    const cartStats = (0, import_react21.useMemo)(() => {
       const counts = [0, 0, 0, 0, 0];
       let maxStreak = 0;
       let curStreak = 0;
@@ -13153,34 +12760,12 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       setCartSubView("paper");
       handleDownloadPdf();
     };
-    const handleExportBackupJson = () => {
-      if (bank.length === 0) {
-        showToast("\uBC31\uC5C5\uD560 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
-        return;
-      }
-      saveBlobFile(
-        new Blob([JSON.stringify(bank, null, 2)], { type: "application/json;charset=utf-8" }),
-        `CSAT_\uBB38\uC81C\uC740\uD589\uBC31\uC5C5_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`,
-        "\uBB38\uC81C \uC740\uD589 JSON \uBC31\uC5C5 \uD30C\uC77C\uC774 \uC800\uC7A5\uB418\uC5C8\uC2B5\uB2C8\uB2E4."
-      );
-    };
     const handleFileChange = (e) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!Array.isArray(parsed)) throw new Error("\uC798\uBABB\uB41C \uD615\uC2DD");
-          onImportBankJson(parsed);
-        } catch {
-          showToast("\uC62C\uBC14\uB978 \uBB38\uC81C \uC740\uD589 \uBC31\uC5C5(.json) \uD30C\uC77C\uC774 \uC544\uB2D9\uB2C8\uB2E4.");
-        }
-      };
-      reader.readAsText(file);
       e.target.value = "";
+      if (file && onImportBankJsonFile) onImportBankJsonFile(file);
     };
-    return /* @__PURE__ */ import_react22.default.createElement(
+    return /* @__PURE__ */ import_react21.default.createElement(
       "div",
       {
         role: "dialog",
@@ -13189,7 +12774,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         className: "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-sm",
         onClick: onClose
       },
-      cartItems.length > 0 && /* @__PURE__ */ import_react22.default.createElement(
+      cartItems.length > 0 && /* @__PURE__ */ import_react21.default.createElement(
         "div",
         {
           id: "csat-pdf-render-stage",
@@ -13205,7 +12790,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             zIndex: -1
           }
         },
-        /* @__PURE__ */ import_react22.default.createElement(
+        /* @__PURE__ */ import_react21.default.createElement(
           ExamA4PagesView,
           {
             pages: paginatedPages,
@@ -13216,13 +12801,13 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           }
         )
       ),
-      /* @__PURE__ */ import_react22.default.createElement(
+      /* @__PURE__ */ import_react21.default.createElement(
         "div",
         {
           className: "w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden bg-slate-900 border border-purple-500/35 shadow-2xl",
           onClick: (e) => e.stopPropagation()
         },
-        /* @__PURE__ */ import_react22.default.createElement("div", { className: "px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-950 border-b border-slate-800" }, /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("h2", { id: "bank-modal-title", className: "text-base sm:text-lg font-extrabold text-white m-0" }, "\u{1F5C4}\uFE0F \uB85C\uCEEC \uBB38\uC81C \uC740\uD589 \xB7 \uAD6C\uAE00 \uC2DC\uD2B8 \uD3F4\uB354 \uC5F0\uB3D9 & 2\uB2E8 \uC2DC\uD5D8\uC9C0 \uBE4C\uB354"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-xs text-slate-400 m-0" }, "\uBCF4\uAD00 \uD3F4\uB354 \u2194 \uAD6C\uAE00 \uC2DC\uD2B8 \uD0ED 1:1 \uB3D9\uAE30\uD654 \xB7 JSON/CSV \uBC31\uC5C5 \xB7 \uC5F0\uC18D \uB2E4\uB2E8 A4 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF \uC778\uC1C4")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
+        /* @__PURE__ */ import_react21.default.createElement("div", { className: "px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-950 border-b border-slate-800" }, /* @__PURE__ */ import_react21.default.createElement("div", null, /* @__PURE__ */ import_react21.default.createElement("h2", { id: "bank-modal-title", className: "text-base sm:text-lg font-extrabold text-white m-0" }, "\u{1F5C4}\uFE0F \uB85C\uCEEC \uBB38\uC81C \uC740\uD589 \xB7 JSON \uC800\uC7A5\xB7\uBD88\uB7EC\uC624\uAE30 & 2\uB2E8 \uC2DC\uD5D8\uC9C0 \uBE4C\uB354"), /* @__PURE__ */ import_react21.default.createElement("p", { className: "text-xs text-slate-400 m-0" }, "\uD3F4\uB354\uBCC4 \uBD84\uB958 \xB7 \uBB38\uD56D JSON \uC800\uC7A5\xB7\uBD88\uB7EC\uC624\uAE30 \xB7 \uC5F0\uC18D \uB2E4\uB2E8 A4 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF \uC778\uC1C4")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13232,16 +12817,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F4DA} \uC804\uCCB4 \uBCF4\uAD00\uD568 (",
           bank.length,
           ")"
-        ), /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => setActiveTab("sheets"),
-            className: `px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer flex items-center gap-1.5 ${activeTab === "sheets" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-emerald-300 border border-emerald-500/30"}`
-          },
-          /* @__PURE__ */ import_react22.default.createElement("span", null, "\u{1F4CA} \uAD6C\uAE00 \uC2DC\uD2B8 \uC5F0\uB3D9"),
-          gasWebhookUrl && /* @__PURE__ */ import_react22.default.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400 inline-block" })
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13251,7 +12827,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F6D2} \uC2DC\uD5D8\uC9C0 \uC7A5\uBC14\uAD6C\uB2C8 (",
           cartItems.length,
           ")"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13261,187 +12837,15 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           },
           "\u2715"
         ))),
-        /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex-1 overflow-y-auto p-5" }, activeTab === "sheets" ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-slate-950 to-slate-900 border border-emerald-500/35 space-y-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-lg" }, "\u{1F4CA}"), /* @__PURE__ */ import_react22.default.createElement("h3", { className: "m-0 text-sm sm:text-base font-black text-emerald-200" }, "\uBCF4\uAD00 \uD3F4\uB354 \u2194 \uAD6C\uAE00 \uC2A4\uD504\uB808\uB4DC\uC2DC\uD2B8(\uC2DC\uD2B8 \uD0ED) 1:1 \uD074\uB77C\uC6B0\uB4DC \uC5F0\uB3D9")), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-xs text-slate-300 m-0 mt-1 leading-relaxed" }, "\uC571\uC758 \uAC01 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uBCF4\uAD00 \uD3F4\uB354"), "(\uC608: ", /* @__PURE__ */ import_react22.default.createElement("code", null, "1\uD559\uAE30 \uC815\uAE30\uACE0\uC0AC"), ", ", /* @__PURE__ */ import_react22.default.createElement("code", null, "\uBAA8\uC758\uACE0\uC0AC \uBCC0\uD615"), ")\uAC00 \uAD6C\uAE00 \uC2A4\uD504\uB808\uB4DC\uC2DC\uD2B8 \uD558\uB2E8\uC758 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uAC1C\uBCC4 \uC2DC\uD2B8 \uD0ED(Sheet Tab)"), "\uC73C\uB85C \uC790\uB3D9 \uC0DD\uC131\uB418\uC5B4 \uBB38\uD56D\uC774 \uAE54\uB054\uD558\uAC8C \uC815\uB9AC\uB429\uB2C8\uB2E4. \uAD6C\uAE00 \uC2DC\uD2B8 \uC140\uC5D0\uC11C \uC9C1\uC811 \uBC1C\uBB38\xB7\uC120\uC9C0\xB7\uBC30\uC810\xB7\uD574\uC124\uC744 \uC218\uC815\uD55C \uB4A4 \uB2E4\uC2DC \uC571\uC73C\uB85C \uBD88\uB7EC\uC624\uB294 \uC591\uBC29\uD5A5 \uD611\uC5C5\uC744 \uC9C0\uC6D0\uD569\uB2C8\uB2E4."), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-xs text-amber-300 m-0 mt-1 leading-relaxed" }, "\u26A0\uFE0F Claude \uC544\uD2F0\uD329\uD2B8 \uBC84\uC804\uC5D0\uC11C\uB294 \uC678\uBD80 \uC11C\uBC84(Apps Script) \uC5F0\uACB0\uC774 \uBCF4\uC548\uC0C1 \uCC28\uB2E8\uB429\uB2C8\uB2E4. \uC544\uB798 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "'\uBC14\uB85C \uC4F0\uB294 \uB0B4\uBCF4\uB0B4\uAE30'(\uBCF5\uC0AC\xB7CSV)"), "\uB9CC \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.")), sheetSyncInfo?.spreadsheetName && /* @__PURE__ */ import_react22.default.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40" }, "\u{1F7E2} \uC5F0\uACB0\uB428: ", sheetSyncInfo.spreadsheetName)), /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-2 pt-2" }, /* @__PURE__ */ import_react22.default.createElement(
-          "label",
-          {
-            htmlFor: "gas-webhook-input",
-            className: "block text-xs font-extrabold text-emerald-300"
-          },
-          "Google Apps Script \uC6F9 \uC571 URL (.../exec)"
-        ), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-col sm:flex-row gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
-          "input",
-          {
-            id: "gas-webhook-input",
-            type: "url",
-            value: urlDraft,
-            onChange: (e) => setUrlDraft(e.target.value),
-            placeholder: "https://script.google.com/macros/s/AKfycb.../exec",
-            className: "flex-1 px-3.5 py-2.5 rounded-xl text-xs bg-slate-950 border border-slate-700 focus:border-emerald-400 text-white font-mono outline-none"
-          }
-        ), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ import_react22.default.createElement(
+        /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex-1 overflow-y-auto p-5" }, activeTab === "history" ? /* @__PURE__ */ import_react21.default.createElement("div", null, /* @__PURE__ */ import_react21.default.createElement("div", { className: "p-3.5 rounded-xl mb-3 bg-slate-950/90 border border-slate-800 space-y-2.5" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-xs font-extrabold text-purple-300" }, "\u{1F4C1} \uC2DC\uD5D8\uC9C0\xB7\uB2E8\uC6D0\uBCC4 \uD3F4\uB354 \uBD84\uB958"), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
-            disabled: isSyncingSheets,
-            onClick: () => {
-              if (onSaveGasWebhookUrl) onSaveGasWebhookUrl(urlDraft);
-              if (onPingGoogleSheets) onPingGoogleSheets(urlDraft);
-            },
-            className: "px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:opacity-40 cursor-pointer shadow"
-          },
-          isSyncingSheets ? "\u23F3 \uD655\uC778 \uC911..." : "\u{1F50C} URL \uC800\uC7A5 & \uC5F0\uACB0 \uD655\uC778"
-        ), gasWebhookUrl && /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: isSyncingSheets,
-            onClick: () => {
-              setUrlDraft("");
-              if (onSaveGasWebhookUrl) onSaveGasWebhookUrl("");
-              showToast("\uAD6C\uAE00 \uC2DC\uD2B8 \uC6F9\uC571 URL \uC5F0\uACB0\uC744 \uD574\uC81C\uD588\uC2B5\uB2C8\uB2E4.");
-            },
-            className: "px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:text-rose-300 cursor-pointer"
-          },
-          "\uC5F0\uACB0 \uD574\uC81C"
-        )))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800" }, /* @__PURE__ */ import_react22.default.createElement("label", { className: "inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer" }, /* @__PURE__ */ import_react22.default.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: Boolean(gasAutoSync),
-            onChange: () => onToggleGasAutoSync && onToggleGasAutoSync(),
-            className: "accent-emerald-400 w-4 h-4"
-          }
-        ), /* @__PURE__ */ import_react22.default.createElement("span", null, "\u26A1 \uC0C8 \uBB38\uD56D \uCD9C\uC81C \uC644\uB8CC \uC2DC \uD604\uC7AC \uBCF4\uAD00 \uD3F4\uB354\uC758 \uAD6C\uAE00 \uC2DC\uD2B8 \uD0ED\uC5D0 \uC790\uB3D9 \uAE30\uB85D")), sheetSyncInfo?.lastSyncedAt && /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] text-slate-400 font-mono" }, "\uCD5C\uADFC \uB3D9\uAE30\uD654: ", sheetSyncInfo.lastSyncedAt)), Array.isArray(sheetSyncInfo?.tabs) && sheetSyncInfo.tabs.length > 0 && /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 pt-1" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] font-extrabold text-emerald-300" }, "\uAD6C\uAE00 \uC2DC\uD2B8 \uB0B4 \uD3F4\uB354 \uD0ED \uD604\uD669:"), sheetSyncInfo.tabs.map((tb) => /* @__PURE__ */ import_react22.default.createElement(
-          "span",
-          {
-            key: tb.name,
-            className: "px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-emerald-200 border border-emerald-500/30"
-          },
-          "\u{1F4C1} ",
-          tb.name,
-          " (",
-          tb.count,
-          "\uBB38\uD56D)"
-        )))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-xs font-extrabold text-cyan-300" }, "\u2601\uFE0F \uC591\uBC29\uD5A5 \uD074\uB77C\uC6B0\uB4DC \uD3F4\uB354 \uB3D9\uAE30\uD654 (Apps Script \uC6F9\uC571)"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs text-slate-400 shrink-0" }, "\uB300\uC0C1 \uD3F4\uB354:"), /* @__PURE__ */ import_react22.default.createElement(
-          "select",
-          {
-            value: sheetTargetFolder,
-            onChange: (e) => setSheetTargetFolder(e.target.value),
-            className: "flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-white cursor-pointer"
-          },
-          /* @__PURE__ */ import_react22.default.createElement("option", { value: "all" }, "\uC804\uCCB4 \uBCF4\uAD00 \uD3F4\uB354 (", folders.length, "\uAC1C \uD3F4\uB354 \u2192 \uAC01 \uC2DC\uD2B8 \uD0ED \uC790\uB3D9 \uC0DD\uC131)"),
-          folders.map((fname) => /* @__PURE__ */ import_react22.default.createElement("option", { key: fname, value: fname }, "\u{1F4C1} ", fname, " (", folderCounts[fname] || 0, "\uBB38\uD56D)"))
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: isSyncingSheets || !urlDraft.trim(),
-            onClick: () => {
-              if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                onSaveGasWebhookUrl(urlDraft);
-              }
-              if (onPushFolderToSheets) {
-                onPushFolderToSheets(sheetTargetFolder, urlDraft);
-              }
-            },
-            className: "py-2.5 px-3 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
-          },
-          "\u2601\uFE0F \uAD6C\uAE00 \uC2DC\uD2B8\uB85C \uB0B4\uBCF4\uB0B4\uAE30 (\uC571 \u2192 \uC2DC\uD2B8)"
-        ), /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: isSyncingSheets || !urlDraft.trim(),
-            onClick: () => {
-              if (urlDraft.trim() !== gasWebhookUrl && onSaveGasWebhookUrl) {
-                onSaveGasWebhookUrl(urlDraft);
-              }
-              if (onPullFolderFromSheets) {
-                onPullFolderFromSheets(sheetTargetFolder, urlDraft);
-              }
-            },
-            className: "py-2.5 px-3 rounded-xl text-xs font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 disabled:opacity-40 cursor-pointer"
-          },
-          "\u{1F4E5} \uAD6C\uAE00 \uC2DC\uD2B8\uC5D0\uC11C \uBD88\uB7EC\uC624\uAE30 (\uC2DC\uD2B8 \u2192 \uC571)"
-        )), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "\u2022 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uB0B4\uBCF4\uB0B4\uAE30"), ": \uBB38\uD56DID \uAE30\uC900\uC73C\uB85C \uAE30\uC874 \uD589\uC740 \uC5C5\uB370\uC774\uD2B8\uD558\uACE0 \uC0C8 \uBB38\uD56D\uB9CC \uCD94\uAC00\uD569\uB2C8\uB2E4(\uC911\uBCF5 \uBC29\uC9C0).", /* @__PURE__ */ import_react22.default.createElement("br", null), "\u2022 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uBD88\uB7EC\uC624\uAE30"), ": \uC2DC\uD2B8\uC758 \uBAA8\uB4E0 \uD3F4\uB354 \uD0ED\uACFC \uC140\uC5D0\uC11C \uC9C1\uC811 \uC218\uC815\uD55C \uBC1C\uBB38\xB7\uC120\uC9C0\xB7\uBC30\uC810\xB7\uD574\uC124\uC744 \uC571 \uBCF4\uAD00\uD568\uC5D0 \uC989\uC2DC \uBC18\uC601\uD569\uB2C8\uB2E4.")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 flex flex-col justify-between" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-xs font-extrabold text-amber-300" }, "\u26A1 URL \uC124\uC815 \uC5C6\uC774 \uBC14\uB85C \uC4F0\uB294 \uAD6C\uAE00 \uC2DC\uD2B8\xB7\uC5D1\uC140 \uB0B4\uBCF4\uB0B4\uAE30"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-[11px] text-slate-400 m-0 leading-relaxed" }, "\uC6F9\uC571 \uBC30\uD3EC \uC804\uC5D0\uB3C4 \uC120\uD0DD\uD55C \uD3F4\uB354(", sheetTargetFolder === "all" ? `\uC804\uCCB4 ${bank.length}\uBB38\uD56D` : `'${sheetTargetFolder}' ${folderCounts[sheetTargetFolder] || 0}\uBB38\uD56D`, ")\uB97C \uD074\uB9BD\uBCF4\uB4DC\uB85C \uBCF5\uC0AC\uD574 \uBE48 \uAD6C\uAE00 \uC2DC\uD2B8(", /* @__PURE__ */ import_react22.default.createElement("code", null, "sheets.new"), ")\uC758 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "A1 \uC140\uC5D0 \uADF8\uB300\uB85C \uBD99\uC5EC\uB123\uAE30(Ctrl+V)"), " \uD558\uAC70\uB098 CSV \uD30C\uC77C\uB85C \uB0B4\uB824\uBC1B\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              const targetItems = sheetTargetFolder === "all" ? bank : bank.filter((b) => (b.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568") === sheetTargetFolder);
-              if (targetItems.length === 0) {
-                showToast("\uC120\uD0DD\uD55C \uD3F4\uB354\uC5D0 \uB0B4\uBCF4\uB0BC \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
-                return;
-              }
-              if (copyTextSafe(buildTsvFromBankItems(targetItems))) {
-                showToast(
-                  `${targetItems.length}\uBB38\uD56D\uC774 \uC2DC\uD2B8 \uD45C \uD615\uC2DD\uC73C\uB85C \uBCF5\uC0AC\uB418\uC5C8\uC2B5\uB2C8\uB2E4! \uAD6C\uAE00 \uC2DC\uD2B8 A1 \uC140\uC5D0 Ctrl+V \uD574\uBCF4\uC138\uC694.`
-                );
-              }
-            },
-            className: "py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-800 text-amber-200 border border-amber-400/35 hover:bg-slate-700 cursor-pointer"
-          },
-          "\u{1F4CB} \uAD6C\uAE00 \uC2DC\uD2B8 \uBD99\uC5EC\uB123\uAE30\uC6A9 \uBCF5\uC0AC"
-        ), /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              const targetItems = sheetTargetFolder === "all" ? bank : bank.filter((b) => (b.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568") === sheetTargetFolder);
-              if (targetItems.length === 0) {
-                showToast("\uC120\uD0DD\uD55C \uD3F4\uB354\uC5D0 \uB0B4\uBCF4\uB0BC \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
-                return;
-              }
-              const label = sheetTargetFolder === "all" ? "\uC804\uCCB4\uD3F4\uB354" : sheetTargetFolder;
-              saveBlobFile(
-                new Blob([buildCsvFromBankItems(targetItems)], { type: "text/csv;charset=utf-8" }),
-                `CSAT_\uD3F4\uB354_${toSafeFileName(label)}_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.csv`,
-                `'${label}' \uAD6C\uAE00 \uC2DC\uD2B8\xB7\uC5D1\uC140 \uD638\uD658 .CSV \uD30C\uC77C\uC774 \uC800\uC7A5\uB418\uC5C8\uC2B5\uB2C8\uB2E4.`
-              );
-            },
-            className: "py-2.5 px-3 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 cursor-pointer"
-          },
-          "\u{1F4BE} \uD3F4\uB354 .CSV \uD30C\uC77C \uB2E4\uC6B4\uB85C\uB4DC"
-        )))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => setShowGasCodeGuide((v) => !v),
-            className: "text-xs sm:text-sm font-extrabold text-indigo-300 flex items-center gap-1.5 cursor-pointer"
-          },
-          /* @__PURE__ */ import_react22.default.createElement("span", null, "\u{1F4DC} 1\uBD84 \uC644\uC131! \uB0B4 \uAD6C\uAE00 \uC2DC\uD2B8\uC5D0 \uD3F4\uB354 \uC5F0\uB3D9 \uC2A4\uD06C\uB9BD\uD2B8 \uC124\uCE58\uD558\uB294 \uBC95"),
-          /* @__PURE__ */ import_react22.default.createElement("span", null, showGasCodeGuide ? "\u25B4" : "\u25BE")
-        ), /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              if (copyTextSafe(GAS_FOLDER_SYNC_CODE)) {
-                showToast("Google Apps Script \uCF54\uB4DC\uAC00 \uBCF5\uC0AC\uB418\uC5C8\uC2B5\uB2C8\uB2E4! Apps Script \uD3B8\uC9D1\uAE30\uC5D0 \uBD99\uC5EC\uB123\uC73C\uC138\uC694.");
-              }
-            },
-            className: "px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
-          },
-          "\u{1F4CB} Apps Script \uCF54\uB4DC \uC6D0\uD074\uB9AD \uBCF5\uC0AC"
-        )), showGasCodeGuide && /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-2.5 text-xs text-slate-300 leading-relaxed" }, /* @__PURE__ */ import_react22.default.createElement("ol", { className: "list-decimal list-inside space-y-1 m-0 pl-1" }, /* @__PURE__ */ import_react22.default.createElement("li", null, "\uC5F0\uB3D9\uD560 \uC0C8 \uAD6C\uAE00 \uC2A4\uD504\uB808\uB4DC\uC2DC\uD2B8\uB97C \uC5F4\uACE0 \uC0C1\uB2E8 \uBA54\uB274\uC5D0\uC11C", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-white" }, "[\uD655\uC7A5 \uD504\uB85C\uADF8\uB7A8] \u2192 [Apps Script]"), "\uB97C \uD074\uB9AD\uD569\uB2C8\uB2E4."), /* @__PURE__ */ import_react22.default.createElement("li", null, "\uC5F4\uB9B0 \uD3B8\uC9D1\uAE30\uC758 \uAE30\uC874 \uCF54\uB4DC\uB97C \uC9C0\uC6B0\uACE0 \uC6B0\uCE21 \uC0C1\uB2E8", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-indigo-300" }, "[\u{1F4CB} Apps Script \uCF54\uB4DC \uC6D0\uD074\uB9AD \uBCF5\uC0AC]"), " ", "\uBC84\uD2BC\uC744 \uB20C\uB7EC \uBD99\uC5EC\uB123\uC740 \uB4A4 \uC800\uC7A5(", /* @__PURE__ */ import_react22.default.createElement("code", null, "Ctrl+S"), ")\uD569\uB2C8\uB2E4."), /* @__PURE__ */ import_react22.default.createElement("li", null, "\uC6B0\uCE21 \uC0C1\uB2E8 ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-white" }, "[\uBC30\uD3EC] \u2192 [\uC0C8 \uBC30\uD3EC]"), " \uD074\uB9AD \u2192 \uC720\uD615 \uC120\uD0DD(\uD1B1\uB2C8\uBC14\uD034):", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-emerald-300" }, "[\uC6F9 \uC571]"), ", \uC561\uC138\uC2A4 \uAD8C\uD55C:", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-amber-300" }, "[\uBAA8\uB4E0 \uC0AC\uC6A9\uC790(Anyone)]"), " \uC120\uD0DD \uD6C4 \uBC30\uD3EC\uD569\uB2C8\uB2E4."), /* @__PURE__ */ import_react22.default.createElement("li", null, "\uBC1C\uAE09\uB41C ", /* @__PURE__ */ import_react22.default.createElement("code", null, "https://script.google.com/macros/s/.../exec"), " \uC8FC\uC18C\uB97C \uBCF5\uC0AC\uD574 \uC704 \uC785\uB825\uCC3D\uC5D0 \uB123\uACE0", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-emerald-300" }, "[\u{1F50C} URL \uC800\uC7A5 & \uC5F0\uACB0 \uD655\uC778]"), "\uC744 \uB204\uB974\uBA74 \uBCF4\uAD00 \uD3F4\uB354\uAC00 \uC2DC\uD2B8 \uD0ED\uACFC \uC5F0\uACB0\uB429\uB2C8\uB2E4!")), /* @__PURE__ */ import_react22.default.createElement("pre", { className: "p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 font-mono max-h-48 overflow-y-auto whitespace-pre-wrap" }, GAS_FOLDER_SYNC_CODE)))) : activeTab === "history" ? /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-3.5 rounded-xl mb-3 bg-slate-950/90 border border-slate-800 space-y-2.5" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs font-extrabold text-purple-300" }, "\u{1F4C1} \uC2DC\uD5D8\uC9C0\xB7\uB2E8\uC6D0\uBCC4 \uD3F4\uB354 \uBD84\uB958"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: isSyncingSheets,
-            onClick: () => {
-              if (!gasWebhookUrl) {
-                setActiveTab("sheets");
-                showToast("\uAD6C\uAE00 \uC2DC\uD2B8 \uC6F9\uC571 URL\uC744 \uBA3C\uC800 \uC124\uC815\uD574 \uC8FC\uC138\uC694.");
-                return;
-              }
-              if (onPushFolderToSheets) {
-                onPushFolderToSheets(selectedFolder);
-              }
-            },
+            onClick: () => onExportBankJson && onExportBankJson(selectedFolder),
             className: "px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 cursor-pointer"
           },
-          isSyncingSheets ? "\u23F3 \uC2DC\uD2B8 \uB3D9\uAE30\uD654 \uC911..." : selectedFolder === "all" ? "\u2601\uFE0F \uC804\uCCB4 \uD3F4\uB354 \uAD6C\uAE00\uC2DC\uD2B8 \uC804\uC1A1" : `\u2601\uFE0F '${selectedFolder}' \uC2DC\uD2B8 \uD0ED \uC804\uC1A1`
-        ), selectedFolder !== "all" && selectedFolder !== "\uAE30\uBCF8 \uBCF4\uAD00\uD568" && onDeleteFolder && /* @__PURE__ */ import_react22.default.createElement(
+          selectedFolder === "all" ? "\u2B07\uFE0F \uC804\uCCB4 JSON \uC800\uC7A5" : `\u2B07\uFE0F '${selectedFolder}' JSON \uC800\uC7A5`
+        ), selectedFolder !== "all" && selectedFolder !== "\uAE30\uBCF8 \uBCF4\uAD00\uD568" && onDeleteFolder && /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13455,7 +12859,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F5D1}\uFE0F '",
           selectedFolder,
           "' \uD3F4\uB354 \uC0AD\uC81C"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13463,7 +12867,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-purple-500/20 text-purple-200 border border-purple-400/35 hover:bg-purple-500/30 cursor-pointer"
           },
           "+ \uC0C8 \uD3F4\uB354 \uB9CC\uB4E4\uAE30"
-        ))), showFolderInput && /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2 pt-1" }, /* @__PURE__ */ import_react22.default.createElement(
+        ))), showFolderInput && /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center gap-2 pt-1" }, /* @__PURE__ */ import_react21.default.createElement(
           "input",
           {
             type: "text",
@@ -13475,7 +12879,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             },
             className: "flex-1 px-3 py-1.5 rounded-lg text-xs bg-slate-900 border border-purple-400/50 text-white outline-none"
           }
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13483,7 +12887,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-purple-600 text-white cursor-pointer"
           },
           "\uD3F4\uB354 \uCD94\uAC00"
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap gap-1.5" }, /* @__PURE__ */ import_react22.default.createElement(
+        )), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap gap-1.5" }, /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13496,7 +12900,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\uC804\uCCB4 \uBCF4\uAD00\uD568 (",
           folderCounts.all || 0,
           ")"
-        ), folders.map((fname) => /* @__PURE__ */ import_react22.default.createElement(
+        ), folders.map((fname) => /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             key: fname,
@@ -13512,7 +12916,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           " (",
           folderCounts[fname] || 0,
           ")"
-        ))), availableTags.length > 0 && /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] font-extrabold text-cyan-300 mr-1" }, "\u{1F3F7}\uFE0F \uCD9C\uCC98\xB7\uD0DC\uADF8:"), /* @__PURE__ */ import_react22.default.createElement(
+        ))), availableTags.length > 0 && /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] font-extrabold text-cyan-300 mr-1" }, "\u{1F3F7}\uFE0F \uCD9C\uCC98\xB7\uD0DC\uADF8:"), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13520,7 +12924,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: `px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${selectedTag === "all" ? "bg-cyan-500/25 text-cyan-200 border-cyan-400" : "bg-slate-900 text-slate-400 border-slate-800"}`
           },
           "\uC804\uCCB4 \uD0DC\uADF8"
-        ), availableTags.slice(0, 18).map(({ tag, count }) => /* @__PURE__ */ import_react22.default.createElement(
+        ), availableTags.slice(0, 18).map(({ tag, count }) => /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             key: tag,
@@ -13533,7 +12937,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           " (",
           count,
           ")"
-        )))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-4" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-2 flex-1 min-w-[240px]" }, /* @__PURE__ */ import_react22.default.createElement(
+        )))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-4" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-2 flex-1 min-w-[240px]" }, /* @__PURE__ */ import_react21.default.createElement(
           "input",
           {
             type: "text",
@@ -13543,7 +12947,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             "aria-label": "\uBCF4\uAD00\uD568 \uBB38\uD56D \uAC80\uC0C9",
             className: "flex-1 px-3.5 py-2 rounded-xl text-xs bg-slate-950 border border-slate-700 text-white"
           }
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "select",
           {
             value: filterType,
@@ -13551,9 +12955,9 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             "aria-label": "\uC720\uD615\uBCC4 \uD544\uD130",
             className: "px-3 py-2 rounded-xl text-xs bg-slate-950 border border-slate-700 text-white cursor-pointer"
           },
-          /* @__PURE__ */ import_react22.default.createElement("option", { value: "all" }, "\uC804\uCCB4 \uC720\uD615 (", filteredBank.length, ")"),
-          STEM_PRESETS.filter((p) => p.type !== "custom").map((p) => /* @__PURE__ */ import_react22.default.createElement("option", { key: p.type, value: p.type }, p.label))
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap gap-2" }, filteredBank.length > 0 && onAddMultipleToCart && /* @__PURE__ */ import_react22.default.createElement(
+          /* @__PURE__ */ import_react21.default.createElement("option", { value: "all" }, "\uC804\uCCB4 \uC720\uD615 (", filteredBank.length, ")"),
+          STEM_PRESETS.filter((p) => p.type !== "custom").map((p) => /* @__PURE__ */ import_react21.default.createElement("option", { key: p.type, value: p.type }, p.label))
+        )), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap gap-2" }, filteredBank.length > 0 && onAddMultipleToCart && /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13563,32 +12967,24 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F6D2} \uD544\uD130 \uBB38\uD56D \uC77C\uAD04 \uB2F4\uAE30 (",
           filteredBank.length,
           ")"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "input",
           {
             ref: fileInputRef,
             type: "file",
-            accept: ".json",
+            accept: ".json,application/json",
             onChange: handleFileChange,
             className: "hidden"
           }
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
             onClick: () => fileInputRef.current?.click(),
             className: "px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 cursor-pointer"
           },
-          "\u{1F4C2} \uBC31\uC5C5 \uBD88\uB7EC\uC624\uAE30"
-        ), /* @__PURE__ */ import_react22.default.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: handleExportBackupJson,
-            className: "px-3 py-2 rounded-xl text-xs font-bold bg-blue-500/20 text-blue-200 border border-blue-400/35 cursor-pointer"
-          },
-          "\u{1F4BE} JSON \uD30C\uC77C \uBC31\uC5C5"
-        ), bank.length > 0 && /* @__PURE__ */ import_react22.default.createElement(
+          "\u2B06\uFE0F JSON \uBD88\uB7EC\uC624\uAE30"
+        ), bank.length > 0 && /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13602,19 +12998,19 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30 cursor-pointer"
           },
           confirmClearBank ? "\u26A0\uFE0F \uD655\uC778: \uC804\uCCB4 \uC0AD\uC81C" : "\u{1F5D1}\uFE0F \uBE44\uC6B0\uAE30"
-        ))), filteredBank.length === 0 ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "py-16 text-center text-slate-400 text-sm" }, bank.length === 0 ? "\uC800\uC7A5\uB41C \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uBB38\uD56D\uC744 \uCD9C\uC81C\uD558\uBA74 \uC774\uACF3\uC5D0 \uC790\uB3D9\uC73C\uB85C \uB204\uC801\uB429\uB2C8\uB2E4." : "\uC120\uD0DD\uD55C \uD3F4\uB354\xB7\uD0DC\uADF8 \uB610\uB294 \uAC80\uC0C9 \uC870\uAC74\uACFC \uC77C\uCE58\uD558\uB294 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.") : /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-3" }, filteredBank.map((item) => {
+        ))), filteredBank.length === 0 ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "py-16 text-center text-slate-400 text-sm" }, bank.length === 0 ? "\uC800\uC7A5\uB41C \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uBB38\uD56D\uC744 \uCD9C\uC81C\uD558\uBA74 \uC774\uACF3\uC5D0 \uC790\uB3D9\uC73C\uB85C \uB204\uC801\uB429\uB2C8\uB2E4." : "\uC120\uD0DD\uD55C \uD3F4\uB354\xB7\uD0DC\uADF8 \uB610\uB294 \uAC80\uC0C9 \uC870\uAC74\uACFC \uC77C\uCE58\uD558\uB294 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.") : /* @__PURE__ */ import_react21.default.createElement("div", { className: "space-y-3" }, filteredBank.map((item) => {
           const meta = TYPE_META[item.type] || TYPE_META.custom;
           const inCart = cartIds.includes(item.id);
           const itemFolder = item.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568";
           const itemTags = item.tags || [];
           const isEditingMeta = editingMetaId === item.id;
-          return /* @__PURE__ */ import_react22.default.createElement(
+          return /* @__PURE__ */ import_react21.default.createElement(
             "div",
             {
               key: item.id,
               className: `p-4 rounded-xl border space-y-3 ${inCart ? "bg-slate-950 border-amber-400/50" : "bg-slate-950/70 border-slate-800"}`
             },
-            /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 mb-1" }, /* @__PURE__ */ import_react22.default.createElement(
+            /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 mb-1" }, /* @__PURE__ */ import_react21.default.createElement(
               "span",
               {
                 className: "text-[11px] px-2 py-0.5 rounded font-bold",
@@ -13623,7 +13019,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               meta.emoji,
               " ",
               item.typeLabel
-            ), getEffectivePoints(item) === 3 ? /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-extrabold bg-rose-500/20 text-rose-300 border border-rose-400/35" }, "[3\uC810]") : /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-slate-800 text-slate-400" }, "2\uC810"), item.gradeLabel && /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300" }, item.gradeLabel), /* @__PURE__ */ import_react22.default.createElement(FieldStatBadge, { item }), /* @__PURE__ */ import_react22.default.createElement(SimilarityBadge, { hits: similarityIndex?.get(item.id) }), /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-purple-500/15 text-purple-200 border border-purple-500/25" }, "\u{1F4C1} ", itemFolder), itemTags.map((tg) => /* @__PURE__ */ import_react22.default.createElement(
+            ), getEffectivePoints(item) === 3 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-extrabold bg-rose-500/20 text-rose-300 border border-rose-400/35" }, "[3\uC810]") : /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-slate-800 text-slate-400" }, "2\uC810"), item.gradeLabel && /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300" }, item.gradeLabel), /* @__PURE__ */ import_react21.default.createElement(FieldStatBadge, { item }), /* @__PURE__ */ import_react21.default.createElement(SimilarityBadge, { hits: similarityIndex?.get(item.id) }), /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded font-bold bg-purple-500/15 text-purple-200 border border-purple-500/25" }, "\u{1F4C1} ", itemFolder), itemTags.map((tg) => /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 key: tg,
@@ -13633,7 +13029,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               },
               "#",
               tg
-            )), item.result?.analysis?.topic && /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs font-bold text-slate-400 truncate max-w-xs" }, "\xB7 ", item.result.analysis.topic)), /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-sm font-bold text-white truncate" }, item.result?.question), /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-xs text-slate-400 truncate mt-0.5" }, (item.passage || "").slice(0, 140))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react22.default.createElement(
+            )), item.result?.analysis?.topic && /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-xs font-bold text-slate-400 truncate max-w-xs" }, "\xB7 ", item.result.analysis.topic)), /* @__PURE__ */ import_react21.default.createElement("div", { className: "text-sm font-bold text-white truncate" }, item.result?.question), /* @__PURE__ */ import_react21.default.createElement("div", { className: "text-xs text-slate-400 truncate mt-0.5" }, (item.passage || "").slice(0, 140))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13641,7 +13037,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: `px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${isEditingMeta ? "bg-cyan-500 text-slate-950 border-cyan-300" : "bg-slate-800 text-cyan-200 border-slate-700 hover:border-cyan-400/50"}`
               },
               "\u{1F3F7}\uFE0F \uD3F4\uB354\xB7\uD0DC\uADF8"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13649,7 +13045,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: `px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${inCart ? "bg-amber-500/20 text-amber-200 border-amber-400/40" : "bg-slate-800 text-slate-200 border-slate-700"}`
               },
               inCart ? "\u{1F6D2} \uB2F4\uAE40 \u2713" : "\u{1F6D2} \uB2F4\uAE30"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13660,7 +13056,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-blue-500/20 text-blue-200 border border-blue-400/30 cursor-pointer"
               },
               "\u{1F4C2} \uC5F4\uAE30"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13670,7 +13066,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               },
               "\u{1F5D1}\uFE0F"
             ))),
-            isEditingMeta && /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900 border border-cyan-500/35 flex flex-col sm:flex-row items-stretch sm:items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
+            isEditingMeta && /* @__PURE__ */ import_react21.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900 border border-cyan-500/35 flex flex-col sm:flex-row items-stretch sm:items-center gap-2" }, /* @__PURE__ */ import_react21.default.createElement(
               "select",
               {
                 value: editFolderDraft,
@@ -13678,8 +13074,8 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 "aria-label": "\uBB38\uD56D \uBCF4\uAD00 \uD3F4\uB354 \uBCC0\uACBD",
                 className: "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-950 border border-slate-700 text-white cursor-pointer"
               },
-              folders.map((f) => /* @__PURE__ */ import_react22.default.createElement("option", { key: f, value: f }, "\u{1F4C1} ", f))
-            ), /* @__PURE__ */ import_react22.default.createElement(
+              folders.map((f) => /* @__PURE__ */ import_react21.default.createElement("option", { key: f, value: f }, "\u{1F4C1} ", f))
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "input",
               {
                 type: "text",
@@ -13691,7 +13087,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 },
                 className: "flex-1 px-3 py-1.5 rounded-lg text-xs bg-slate-950 border border-slate-700 text-white outline-none"
               }
-            ), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13699,7 +13095,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-cyan-500 text-slate-950 cursor-pointer"
               },
               "\uC800\uC7A5"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13709,7 +13105,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               "\uCDE8\uC18C"
             )))
           );
-        }))) : /* @__PURE__ */ import_react22.default.createElement("div", null, cartItems.length === 0 ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "py-16 text-center" }, /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-slate-300 text-sm mb-4" }, "\uC7A5\uBC14\uAD6C\uB2C8\uC5D0 \uB2F4\uAE34 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uACB0\uACFC \uCE74\uB4DC\uB098 \uBCF4\uAD00\uD568\uC5D0\uC11C \uBB38\uD56D\uC744 \uB2F4\uC544\uBCF4\uC138\uC694!"), /* @__PURE__ */ import_react22.default.createElement(
+        }))) : /* @__PURE__ */ import_react21.default.createElement("div", null, cartItems.length === 0 ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "py-16 text-center" }, /* @__PURE__ */ import_react21.default.createElement("p", { className: "text-slate-300 text-sm mb-4" }, "\uC7A5\uBC14\uAD6C\uB2C8\uC5D0 \uB2F4\uAE34 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uACB0\uACFC \uCE74\uB4DC\uB098 \uBCF4\uAD00\uD568\uC5D0\uC11C \uBB38\uD56D\uC744 \uB2F4\uC544\uBCF4\uC138\uC694!"), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13717,14 +13113,14 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-4 py-2.5 rounded-xl text-xs font-extrabold bg-purple-600 text-white cursor-pointer"
           },
           "\u{1F4DA} \uBCF4\uAD00\uD568\uC5D0\uC11C \uBB38\uD56D \uACE0\uB974\uAE30"
-        )) : /* @__PURE__ */ import_react22.default.createElement(import_react22.default.Fragment, null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-slate-950 border border-amber-500/30 space-y-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-end justify-between gap-3" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex-1 min-w-[220px]" }, /* @__PURE__ */ import_react22.default.createElement(
+        )) : /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, /* @__PURE__ */ import_react21.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-slate-950 border border-amber-500/30 space-y-3" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-end justify-between gap-3" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex-1 min-w-[220px]" }, /* @__PURE__ */ import_react21.default.createElement(
           "label",
           {
             htmlFor: "exam-title-input",
             className: "block text-[11px] font-extrabold text-amber-300 uppercase mb-1"
           },
           "\uC2DC\uD5D8\uC9C0 \uC0C1\uB2E8 \uC81C\uBAA9"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "input",
           {
             id: "exam-title-input",
@@ -13733,7 +13129,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             onChange: (e) => onChangeExamTitle(e.target.value),
             className: "w-full px-3 py-2 rounded-lg text-sm font-bold bg-slate-900 border border-slate-700 text-white"
           }
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap gap-2" }, onToggleContinuousColumnFlow && /* @__PURE__ */ import_react22.default.createElement(
+        )), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap gap-2" }, onToggleContinuousColumnFlow && /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13742,7 +13138,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: `px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer transition ${continuousColumnFlow ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/45" : "bg-slate-800 text-slate-300 border-slate-700"}`
           },
           continuousColumnFlow ? "\u{1F30A} \uC5F0\uC18D \uB2E4\uB2E8 \uD750\uB984 (\uC9C0\uBB38\xB7\uBCF4\uAE30 \uB2E8 \uB118\uAE40)" : "\u{1F4E6} \uBB38\uD56D \uB2E8\uC704 \uACE0\uC815"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13750,7 +13146,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer"
           },
           includeSolutionInExam ? "\u{1F4D8} \uAD50\uC0AC\uC6A9(\uD574\uC124 \uD3EC\uD568)" : "\u{1F4C4} \uD559\uC0DD\uC6A9(\uD558\uB2E8 \uC815\uB2F5\uD45C)"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13758,7 +13154,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-2 rounded-xl text-xs font-extrabold bg-purple-600 text-white cursor-pointer"
           },
           cartSubView === "paper" ? "\u{1F4CB} \uC21C\uC11C \uD3B8\uC9D1\uC73C\uB85C" : `\u{1F4F0} 2\uB2E8 \uC2DC\uD5D8\uC9C0 \uBBF8\uB9AC\uBCF4\uAE30 (${paginatedPages.length}\uCABD)`
-        ))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800" }, /* @__PURE__ */ import_react22.default.createElement(
+        ))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800" }, /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13766,7 +13162,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "text-xs text-slate-400 hover:text-rose-400 cursor-pointer"
           },
           "\uC7A5\uBC14\uAD6C\uB2C8 \uC804\uCCB4 \uBE44\uC6B0\uAE30"
-        ), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13778,7 +13174,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-white border border-slate-700 cursor-pointer"
           },
           "\u{1F4CB} \uD1B5\uD569 \uD14D\uC2A4\uD2B8 \uBCF5\uC0AC"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13792,7 +13188,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white cursor-pointer"
           },
           "\u{1F4BE} \uC2DC\uD5D8\uC9C0 .TXT \uC800\uC7A5"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13801,7 +13197,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 hover:bg-indigo-500/35 disabled:opacity-40 cursor-pointer"
           },
           "\u{1F5A8}\uFE0F 2\uB2E8 \uC2DC\uD5D8\uC9C0 \uC778\uC1C4 \uCC3D"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "select",
           {
             value: hwpxTemplate,
@@ -13809,9 +13205,9 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             "aria-label": "\uD55C\uAE00 \uC2DC\uD5D8\uC9C0 \uC591\uC2DD",
             className: "px-2 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-sky-500/50 text-white cursor-pointer"
           },
-          /* @__PURE__ */ import_react22.default.createElement("option", { value: "basic" }, "\uAE30\uBCF8 2\uB2E8 \uC591\uC2DD"),
-          Object.entries(HWPX_WONANJI_KITS).map(([key, kit]) => /* @__PURE__ */ import_react22.default.createElement("option", { key, value: key }, kit.label))
-        ), hwpxTemplate === "basic" && /* @__PURE__ */ import_react22.default.createElement(
+          /* @__PURE__ */ import_react21.default.createElement("option", { value: "basic" }, "\uAE30\uBCF8 2\uB2E8 \uC591\uC2DD"),
+          Object.entries(HWPX_WONANJI_KITS).map(([key, kit]) => /* @__PURE__ */ import_react21.default.createElement("option", { key, value: key }, kit.label))
+        ), hwpxTemplate === "basic" && /* @__PURE__ */ import_react21.default.createElement(
           "select",
           {
             value: hwpxPaper,
@@ -13819,8 +13215,8 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             "aria-label": "\uD55C\uAE00 \uC2DC\uD5D8\uC9C0 \uC6A9\uC9C0 \uD06C\uAE30",
             className: "px-2 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-white cursor-pointer"
           },
-          Object.entries(HWPX_PAPERS).map(([key, p]) => /* @__PURE__ */ import_react22.default.createElement("option", { key, value: key }, p.label))
-        ), /* @__PURE__ */ import_react22.default.createElement(
+          Object.entries(HWPX_PAPERS).map(([key, p]) => /* @__PURE__ */ import_react21.default.createElement("option", { key, value: key }, p.label))
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13829,7 +13225,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-50 cursor-pointer shadow"
           },
           isExportingHwpx ? "\u23F3 HWPX \uC0DD\uC131 \uC911..." : hwpxTemplate === "basic" ? "\u{1F4DD} \uD55C\uAE00(.hwpx) 2\uB2E8 \uC2DC\uD5D8\uC9C0" : "\u{1F3EB} \uD55C\uAE00(.hwpx) \uC6D0\uC548\uC9C0"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13838,7 +13234,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 disabled:opacity-50 cursor-pointer shadow"
           },
           isExportingPdf ? `\u23F3 ${pdfProgressText || "PDF \uC0DD\uC131 \uC911..."}` : "\u{1F4C4} 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF \uB2E4\uC6B4\uB85C\uB4DC"
-        ), /* @__PURE__ */ import_react22.default.createElement("p", { className: "basis-full m-0 text-[11px] leading-relaxed text-sky-300/90" }, "\u2139\uFE0F Claude \uC544\uD2F0\uD329\uD2B8\uC5D0\uC11C\uB294 .hwpx\uB97C \uC9C1\uC811 \uC800\uC7A5\uD560 \uC218 \uC5C6\uC5B4 ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uC555\uCD95 \uD30C\uC77C(.zip)"), "\uB85C \uB0B4\uB824\uBC1B\uC2B5\uB2C8\uB2E4. ", /* @__PURE__ */ import_react22.default.createElement("strong", null, "\uC555\uCD95\uC744 \uD480\uBA74"), " \uB098\uC624\uB294 .hwpx \uD30C\uC77C\uC744 \uD55C\uAE00\uC5D0\uC11C \uC5EC\uC138\uC694."), hwpxTemplate !== "basic" && /* @__PURE__ */ import_react22.default.createElement("div", { className: "basis-full grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900 border border-sky-500/30" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "col-span-full text-[11px] font-extrabold text-sky-200" }, "\u{1F3EB} \uC6D0\uC548\uC9C0 \uC2DC\uD5D8 \uC815\uBCF4 \xB7 ", HWPX_WONANJI_KITS[hwpxTemplate]?.label, " \xB7", " ", includeSolutionInExam ? "\uC815\uB2F5 \uD615\uAD11\uD39C \uD45C\uC2DC(\uAD50\uC0AC\uC6A9)" : "\uC815\uB2F5 \uD45C\uC2DC \uC5C6\uC74C(\uD559\uC0DD\uC6A9)"), WONANJI_META_FIELDS.map((f) => /* @__PURE__ */ import_react22.default.createElement("label", { key: f.key, htmlFor: `wonanji-${f.key}`, className: "flex flex-col gap-1 text-[11px] font-bold text-slate-300" }, f.label, /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement("p", { className: "basis-full m-0 text-[11px] leading-relaxed text-sky-300/90" }, "\u2139\uFE0F Claude \uC544\uD2F0\uD329\uD2B8\uC5D0\uC11C\uB294 .hwpx\uB97C \uC9C1\uC811 \uC800\uC7A5\uD560 \uC218 \uC5C6\uC5B4 ", /* @__PURE__ */ import_react21.default.createElement("strong", null, "\uC555\uCD95 \uD30C\uC77C(.zip)"), "\uB85C \uB0B4\uB824\uBC1B\uC2B5\uB2C8\uB2E4. ", /* @__PURE__ */ import_react21.default.createElement("strong", null, "\uC555\uCD95\uC744 \uD480\uBA74"), " \uB098\uC624\uB294 .hwpx \uD30C\uC77C\uC744 \uD55C\uAE00\uC5D0\uC11C \uC5EC\uC138\uC694."), hwpxTemplate !== "basic" && /* @__PURE__ */ import_react21.default.createElement("div", { className: "basis-full grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900 border border-sky-500/30" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "col-span-full text-[11px] font-extrabold text-sky-200" }, "\u{1F3EB} \uC6D0\uC548\uC9C0 \uC2DC\uD5D8 \uC815\uBCF4 \xB7 ", HWPX_WONANJI_KITS[hwpxTemplate]?.label, " \xB7", " ", includeSolutionInExam ? "\uC815\uB2F5 \uD615\uAD11\uD39C \uD45C\uC2DC(\uAD50\uC0AC\uC6A9)" : "\uC815\uB2F5 \uD45C\uC2DC \uC5C6\uC74C(\uD559\uC0DD\uC6A9)"), WONANJI_META_FIELDS.map((f) => /* @__PURE__ */ import_react21.default.createElement("label", { key: f.key, htmlFor: `wonanji-${f.key}`, className: "flex flex-col gap-1 text-[11px] font-bold text-slate-300" }, f.label, /* @__PURE__ */ import_react21.default.createElement(
           "input",
           {
             id: `wonanji-${f.key}`,
@@ -13851,27 +13247,27 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             },
             className: "px-2 py-1.5 rounded-lg text-xs bg-slate-950 border border-slate-700 text-white"
           }
-        ))), /* @__PURE__ */ import_react22.default.createElement("p", { className: "col-span-full m-0 text-[11px] leading-relaxed text-slate-400" }, "\uC5B4\uBC95\xB7\uC5B4\uD718(\uBC11\uC904 \u2460~\u2464), \uBB34\uAD00\uD55C \uBB38\uC7A5, \uBB38\uC7A5 \uC0BD\uC785, \uAE00\uC758 \uC21C\uC11C, (A)(B) \uBE48\uCE78\xB7\uC694\uC57D\uC740 \uC6D0\uC548\uC9C0\uC758 \uD574\uB2F9 \uD45C\xB7\uBC11\uC904 \uC11C\uC2DD\uC73C\uB85C, \uB098\uBA38\uC9C0 \uC720\uD615\uC740 '\uC9C0\uBB38 + 5\uC9C0\uC120\uB2E4' \uC11C\uC2DD\uC73C\uB85C \uB4E4\uC5B4\uAC11\uB2C8\uB2E4. \uC815\uB2F5 \uD615\uAD11\uD39C\uC740 \uC704\uC758 \uAD50\uC0AC\uC6A9/\uD559\uC0DD\uC6A9 \uC804\uD658\uC73C\uB85C \uCF1C\uACE0 \uB055\uB2C8\uB2E4. \uC11C\uC220\uD615 \uBB38\uD56D\uACFC \uC815\uB2F5\xB7\uD574\uC124\uC9C0\uB294 \uD3EC\uD568\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.")))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-slate-800" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-2.5" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs font-extrabold text-cyan-200" }, "\u2696\uFE0F \uC815\uB2F5 \uBC88\uD638(\u2460~\u2464) \uBD84\uD3EC"), /* @__PURE__ */ import_react22.default.createElement(
+        ))), /* @__PURE__ */ import_react21.default.createElement("p", { className: "col-span-full m-0 text-[11px] leading-relaxed text-slate-400" }, "\uC5B4\uBC95\xB7\uC5B4\uD718(\uBC11\uC904 \u2460~\u2464), \uBB34\uAD00\uD55C \uBB38\uC7A5, \uBB38\uC7A5 \uC0BD\uC785, \uAE00\uC758 \uC21C\uC11C, (A)(B) \uBE48\uCE78\xB7\uC694\uC57D\uC740 \uC6D0\uC548\uC9C0\uC758 \uD574\uB2F9 \uD45C\xB7\uBC11\uC904 \uC11C\uC2DD\uC73C\uB85C, \uB098\uBA38\uC9C0 \uC720\uD615\uC740 '\uC9C0\uBB38 + 5\uC9C0\uC120\uB2E4' \uC11C\uC2DD\uC73C\uB85C \uB4E4\uC5B4\uAC11\uB2C8\uB2E4. \uC815\uB2F5 \uD615\uAD11\uD39C\uC740 \uC704\uC758 \uAD50\uC0AC\uC6A9/\uD559\uC0DD\uC6A9 \uC804\uD658\uC73C\uB85C \uCF1C\uACE0 \uB055\uB2C8\uB2E4. \uC11C\uC220\uD615 \uBB38\uD56D\uACFC \uC815\uB2F5\xB7\uD574\uC124\uC9C0\uB294 \uD3EC\uD568\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.")))), /* @__PURE__ */ import_react21.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-slate-800" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-2.5" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-xs font-extrabold text-cyan-200" }, "\u2696\uFE0F \uC815\uB2F5 \uBC88\uD638(\u2460~\u2464) \uBD84\uD3EC"), /* @__PURE__ */ import_react21.default.createElement(
           "span",
           {
             className: `text-[11px] px-2 py-0.5 rounded font-extrabold ${cartStats.isSkewed ? "bg-amber-500/20 text-amber-300 border border-amber-400/40" : "bg-emerald-500/20 text-emerald-300 border border-emerald-400/35"}`
           },
           cartStats.maxStreak >= 3 ? `\uC5F0\uC18D ${cartStats.maxStreak}\uBB38\uD56D \uB3D9\uC77C \uC815\uB2F5` : cartStats.isSkewed ? "\uBC88\uD638 \uC3E0\uB9BC \uAC10\uC9C0" : "\uADE0\uD615 \uC591\uD638"
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "grid grid-cols-5 gap-1.5" }, CIRCLE_NUMS.map((cNum, cIdx) => {
+        )), /* @__PURE__ */ import_react21.default.createElement("div", { className: "grid grid-cols-5 gap-1.5" }, CIRCLE_NUMS.map((cNum, cIdx) => {
           const cnt = cartStats.counts[cIdx];
           const ideal = cartItems.length / 5;
           const high = cartItems.length >= 5 && cnt > Math.ceil(ideal) + 1;
-          return /* @__PURE__ */ import_react22.default.createElement(
+          return /* @__PURE__ */ import_react21.default.createElement(
             "div",
             {
               key: cNum,
               className: `py-1.5 px-2 rounded-lg text-center border text-xs ${cnt === 0 ? "bg-slate-950/60 border-slate-800 text-slate-500" : high ? "bg-amber-500/20 border-amber-400/50 text-amber-200 font-extrabold" : "bg-slate-950 border-slate-700 text-slate-200 font-bold"}`
             },
-            /* @__PURE__ */ import_react22.default.createElement("span", null, cNum),
+            /* @__PURE__ */ import_react21.default.createElement("span", null, cNum),
             " ",
-            /* @__PURE__ */ import_react22.default.createElement("span", { className: "font-mono font-black" }, cnt)
+            /* @__PURE__ */ import_react21.default.createElement("span", { className: "font-mono font-black" }, cnt)
           );
-        })), /* @__PURE__ */ import_react22.default.createElement(
+        })), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13880,7 +13276,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "w-full py-2 px-3 rounded-lg text-xs font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 disabled:opacity-40 transition cursor-pointer"
           },
           "\u2696\uFE0F \uC815\uB2F5 \uBC88\uD638 \u2460~\u2464 \uC790\uB3D9 \uADE0\uB4F1 \uBC30\uBD84 (3\uC5F0\uC18D \uBC29\uC9C0)"
-        ), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(
           AnswerLayoutControls,
           {
             baseItems: baseCartItems,
@@ -13891,7 +13287,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             undoSnapshot: balanceUndo,
             onUndo: handleUndoBalance
           }
-        )), /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-2.5" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs font-extrabold text-rose-200" }, "\u{1F3AF} \uB09C\uC774\uB3C4 \uAE30\uBC18 2\uC810 / [3\uC810] \uBC30\uC810"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-xs font-black px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-400/35" }, "\uCD1D ", cartStats.totalScore, "\uC810")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "2\uC810 \uBB38\uD56D: ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-white" }, cartStats.twoCount, "\uAC1C")), /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-slate-600" }, "|"), /* @__PURE__ */ import_react22.default.createElement("span", null, "[3\uC810] \uACE0\uB09C\uB3C4:", " ", /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-rose-300" }, cartStats.threeCount, "\uAC1C"), " ", /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] text-slate-400" }, "(", Math.round(cartStats.threeCount / cartItems.length * 100), "%)"))), /* @__PURE__ */ import_react22.default.createElement(
+        )), /* @__PURE__ */ import_react21.default.createElement("div", { className: "p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-2.5" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-xs font-extrabold text-rose-200" }, "\u{1F3AF} \uB09C\uC774\uB3C4 \uAE30\uBC18 2\uC810 / [3\uC810] \uBC30\uC810"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-xs font-black px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-400/35" }, "\uCD1D ", cartStats.totalScore, "\uC810")), /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react21.default.createElement("span", null, "2\uC810 \uBB38\uD56D: ", /* @__PURE__ */ import_react21.default.createElement("strong", { className: "text-white" }, cartStats.twoCount, "\uAC1C")), /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-slate-600" }, "|"), /* @__PURE__ */ import_react21.default.createElement("span", null, "[3\uC810] \uACE0\uB09C\uB3C4:", " ", /* @__PURE__ */ import_react21.default.createElement("strong", { className: "text-rose-300" }, cartStats.threeCount, "\uAC1C"), " ", /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] text-slate-400" }, "(", Math.round(cartStats.threeCount / cartItems.length * 100), "%)"))), /* @__PURE__ */ import_react21.default.createElement(
           "button",
           {
             type: "button",
@@ -13900,7 +13296,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "w-full py-2 px-3 rounded-lg text-xs font-extrabold bg-rose-500/20 text-rose-200 border border-rose-400/40 hover:bg-rose-500/30 transition cursor-pointer"
           },
           "\u{1F3AF} \uB09C\uC774\uB3C4 \uBD84\uC11D \uAE30\uBC18 [3\uC810] \uC790\uB3D9 \uBC30\uC815"
-        )))), cartSubView === "list" ? /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-2.5" }, /* @__PURE__ */ import_react22.default.createElement(CartSimilarityNotice, { cartItems }), /* @__PURE__ */ import_react22.default.createElement(
+        )))), cartSubView === "list" ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "space-y-2.5" }, /* @__PURE__ */ import_react21.default.createElement(CartSimilarityNotice, { cartItems }), /* @__PURE__ */ import_react21.default.createElement(
           FieldStatsPanel,
           {
             cartItems,
@@ -13908,7 +13304,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             onSave: (entries, meta) => onRecordFieldStats?.(entries, meta),
             showToast
           }
-        ), /* @__PURE__ */ import_react22.default.createElement(BlueprintPanel, { cartItems, examTitle, showToast }), /* @__PURE__ */ import_react22.default.createElement(
+        ), /* @__PURE__ */ import_react21.default.createElement(BlueprintPanel, { cartItems, examTitle, showToast }), /* @__PURE__ */ import_react21.default.createElement(
           AnswerSheetsPanel,
           {
             cartItems,
@@ -13931,21 +13327,21 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             item.passage
           );
           const isAnchored = CIRCLE_MARKER_TYPES.has(item.type);
-          return /* @__PURE__ */ import_react22.default.createElement(
+          return /* @__PURE__ */ import_react21.default.createElement(
             "div",
             {
               key: item.id,
               className: "p-3.5 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-slate-950 border border-slate-800"
             },
-            /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "w-7 h-7 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold flex items-center justify-center shrink-0" }, idx + 1), /* @__PURE__ */ import_react22.default.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-xs font-bold text-emerald-300" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "[", item.typeLabel, "]"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-200" }, "\uC815\uB2F5 ", ansCircle), isAnchored && /* @__PURE__ */ import_react22.default.createElement(
+            /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "w-7 h-7 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold flex items-center justify-center shrink-0" }, idx + 1), /* @__PURE__ */ import_react21.default.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-xs font-bold text-emerald-300" }, /* @__PURE__ */ import_react21.default.createElement("span", null, "[", item.typeLabel, "]"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-200" }, "\uC815\uB2F5 ", ansCircle), isAnchored && /* @__PURE__ */ import_react21.default.createElement(
               "span",
               {
                 title: "\uC9C0\uBB38 \uB0B4 \uC704\uCE58 \uB9C8\uCEE4\uAC00 \uACE0\uC815\uB41C \uC720\uD615\uC785\uB2C8\uB2E4",
                 className: "text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-normal"
               },
               "\uC704\uCE58 \uACE0\uC815\uD615"
-            ), /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-[11px] text-slate-400 font-normal truncate" }, "\xB7 \uB09C\uC774\uB3C4 ", item.result?.difficulty_score ?? diff.score, " (", item.result?.difficulty_reason ?? diff.reason, ")"), /* @__PURE__ */ import_react22.default.createElement(FieldStatBadge, { item })), /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-xs text-slate-200 truncate mt-0.5" }, formatStemWithPoints(item.result?.question, itemPts)))),
-            /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-[11px] text-slate-400 font-normal truncate" }, "\xB7 \uB09C\uC774\uB3C4 ", item.result?.difficulty_score ?? diff.score, " (", item.result?.difficulty_reason ?? diff.reason, ")"), /* @__PURE__ */ import_react21.default.createElement(FieldStatBadge, { item })), /* @__PURE__ */ import_react21.default.createElement("div", { className: "text-xs text-slate-200 truncate mt-0.5" }, formatStemWithPoints(item.result?.question, itemPts)))),
+            /* @__PURE__ */ import_react21.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13954,7 +13350,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: `px-2.5 py-1 rounded text-xs font-black border cursor-pointer transition ${itemPts === 3 ? "bg-rose-500/25 text-rose-200 border-rose-400/50" : "bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500"}`
               },
               itemPts === 3 ? "[3\uC810]" : "2\uC810"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13964,7 +13360,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: "px-2.5 py-1 rounded bg-slate-800 text-xs text-white disabled:opacity-30 cursor-pointer"
               },
               "\u25B2"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13974,7 +13370,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
                 className: "px-2.5 py-1 rounded bg-slate-800 text-xs text-white disabled:opacity-30 cursor-pointer"
               },
               "\u25BC"
-            ), /* @__PURE__ */ import_react22.default.createElement(
+            ), /* @__PURE__ */ import_react21.default.createElement(
               "button",
               {
                 type: "button",
@@ -13984,7 +13380,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               "\uC81C\uC678"
             ))
           );
-        })) : /* @__PURE__ */ import_react22.default.createElement("div", { className: "rounded-2xl p-4 sm:p-6 bg-slate-800/70 border border-slate-700 overflow-x-auto" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-xs text-slate-300 font-bold mb-3 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", null, "\u{1F4D0} A4 \uC218\uB2A5\uD615 2\uB2E8 \uC870\uD310 \uBBF8\uB9AC\uBCF4\uAE30 \u2014 \uCD1D ", paginatedPages.length, "\uD398\uC774\uC9C0 (", cartItems.length, "\uBB38\uD56D)"), /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-amber-300" }, "\uC0C1\uB2E8 [\u{1F4C4} 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF \uB2E4\uC6B4\uB85C\uB4DC]\uB97C \uB204\uB974\uBA74 \uC2E4\uC81C A4 \uBE44\uC728 PDF\uB85C \uC989\uC2DC \uC800\uC7A5\uB429\uB2C8\uB2E4.")), /* @__PURE__ */ import_react22.default.createElement(
+        })) : /* @__PURE__ */ import_react21.default.createElement("div", { className: "rounded-2xl p-4 sm:p-6 bg-slate-800/70 border border-slate-700 overflow-x-auto" }, /* @__PURE__ */ import_react21.default.createElement("div", { className: "text-xs text-slate-300 font-bold mb-3 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react21.default.createElement("span", null, "\u{1F4D0} A4 \uC218\uB2A5\uD615 2\uB2E8 \uC870\uD310 \uBBF8\uB9AC\uBCF4\uAE30 \u2014 \uCD1D ", paginatedPages.length, "\uD398\uC774\uC9C0 (", cartItems.length, "\uBB38\uD56D)"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "text-amber-300" }, "\uC0C1\uB2E8 [\u{1F4C4} 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF \uB2E4\uC6B4\uB85C\uB4DC]\uB97C \uB204\uB974\uBA74 \uC2E4\uC81C A4 \uBE44\uC728 PDF\uB85C \uC989\uC2DC \uC800\uC7A5\uB429\uB2C8\uB2E4.")), /* @__PURE__ */ import_react21.default.createElement(
           ExamA4PagesView,
           {
             pages: paginatedPages,
@@ -13999,7 +13395,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
   }
 
   // src/components/renderers.jsx
-  var import_react23 = __toESM(require_react(), 1);
+  var import_react22 = __toESM(require_react(), 1);
   var PIPELINE_LEVELS = {
     full: {
       label: "\u{1F9E0} \uC815\uBC00 \uAC80\uC218",
@@ -14047,14 +13443,14 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       "critic_refining",
       "re_verifying"
     ].includes(status);
-    return /* @__PURE__ */ import_react23.default.createElement(
+    return /* @__PURE__ */ import_react22.default.createElement(
       "span",
       {
         role: "status",
         "aria-live": "polite",
         className: `inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold ${c.bg} ${c.textCls}`
       },
-      isRunning && /* @__PURE__ */ import_react23.default.createElement("span", { className: "w-2 h-2 rounded-full bg-current animate-ping" }),
+      isRunning && /* @__PURE__ */ import_react22.default.createElement("span", { className: "w-2 h-2 rounded-full bg-current animate-ping" }),
       c.label
     );
   }
@@ -14088,25 +13484,25 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       }
     };
     const vc = verdictConfig[audit.verdict] || verdictConfig.VERIFIED_PASS;
-    return /* @__PURE__ */ import_react23.default.createElement("div", { className: "mb-4 p-4 sm:p-5 rounded-2xl bg-slate-950/90 border border-cyan-500/35 space-y-4 text-xs sm:text-sm" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-base" }, vc.icon), /* @__PURE__ */ import_react23.default.createElement("div", null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "font-extrabold text-cyan-200" }, "AI \uCD9C\uC81C\xB7\uAC80\uD1A0 \uC704\uC6D0\uD68C \uB2E4\uC911 \uC5D0\uC774\uC804\uD2B8 \uC2EC\uC758 \uD68C\uC758\uB85D"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] text-slate-400" }, "\uCD9C\uC81C\uC704\uC6D0(Drafter) \u2192 \uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD(Blind Solver) \u2192 \uC218\uC11D \uAC80\uD1A0\uC704\uC6D0(Critic) 3\uC790 \uAD50\uCC28 \uAC80\uC99D"))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${vc.badgeCls}` }, vc.title), /* @__PURE__ */ import_react23.default.createElement("span", { className: "px-2.5 py-1 rounded-lg text-xs font-black bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" }, "\uC2E0\uB8B0\uB3C4 ", audit.finalConfidence || 95, "%"))), Array.isArray(audit.solverAttempts) && audit.solverAttempts.map((att, idx) => /* @__PURE__ */ import_react23.default.createElement(
+    return /* @__PURE__ */ import_react22.default.createElement("div", { className: "mb-4 p-4 sm:p-5 rounded-2xl bg-slate-950/90 border border-cyan-500/35 space-y-4 text-xs sm:text-sm" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "text-base" }, vc.icon), /* @__PURE__ */ import_react22.default.createElement("div", null, /* @__PURE__ */ import_react22.default.createElement("div", { className: "font-extrabold text-cyan-200" }, "AI \uCD9C\uC81C\xB7\uAC80\uD1A0 \uC704\uC6D0\uD68C \uB2E4\uC911 \uC5D0\uC774\uC804\uD2B8 \uC2EC\uC758 \uD68C\uC758\uB85D"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-[11px] text-slate-400" }, "\uCD9C\uC81C\uC704\uC6D0(Drafter) \u2192 \uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD(Blind Solver) \u2192 \uC218\uC11D \uAC80\uD1A0\uC704\uC6D0(Critic) 3\uC790 \uAD50\uCC28 \uAC80\uC99D"))), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${vc.badgeCls}` }, vc.title), /* @__PURE__ */ import_react22.default.createElement("span", { className: "px-2.5 py-1 rounded-lg text-xs font-black bg-cyan-500/20 text-cyan-200 border border-cyan-400/30" }, "\uC2E0\uB8B0\uB3C4 ", audit.finalConfidence || 95, "%"))), Array.isArray(audit.solverAttempts) && audit.solverAttempts.map((att, idx) => /* @__PURE__ */ import_react22.default.createElement(
       "div",
       {
         key: idx,
         className: "p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2"
       },
-      /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-extrabold text-cyan-300" }, "\u{1F9D1}\u200D\u{1F393} \uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD \uC5D0\uC774\uC804\uD2B8 ", att.round, "\uCC28 \uB3C5\uB9BD \uD480\uC774 (\uC815\uB2F5 \uBBF8\uC81C\uACF5 \uC0C1\uD0DC)"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-2 text-xs" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono" }, "\uCD9C\uC81C \uC758\uB3C4: ", att.intendedAnswerNum, "\uBC88 / \uC218\uD5D8\uC0DD \uB3C4\uCD9C: ", att.selectedOptionNum, "\uBC88"), /* @__PURE__ */ import_react23.default.createElement(
+      /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "font-extrabold text-cyan-300" }, "\u{1F9D1}\u200D\u{1F393} \uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD \uC5D0\uC774\uC804\uD2B8 ", att.round, "\uCC28 \uB3C5\uB9BD \uD480\uC774 (\uC815\uB2F5 \uBBF8\uC81C\uACF5 \uC0C1\uD0DC)"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex items-center gap-2 text-xs" }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono" }, "\uCD9C\uC81C \uC758\uB3C4: ", att.intendedAnswerNum, "\uBC88 / \uC218\uD5D8\uC0DD \uB3C4\uCD9C: ", att.selectedOptionNum, "\uBC88"), /* @__PURE__ */ import_react22.default.createElement(
         "span",
         {
           className: `px-2 py-0.5 rounded font-extrabold ${att.isMatch && !att.hasAmbiguity ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"}`
         },
         att.isMatch ? att.hasAmbiguity ? "\uC815\uB2F5 \uC77C\uCE58 \xB7 \uBAA8\uD638\uC131 \uC9C0\uC801" : `\uC815\uB2F5 \uC77C\uCE58 (\uD655\uC2E0\uB3C4 ${att.confidence}%)` : "\uC815\uB2F5 \uBD88\uC77C\uCE58 \uAC10\uC9C0!"
       ))),
-      /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-slate-400 mr-1" }, "[\uD480\uC774 \uCD94\uB860]"), att.reasoningTrace),
-      att.hasAmbiguity && att.ambiguityReport && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/30 text-rose-200 text-xs" }, /* @__PURE__ */ import_react23.default.createElement("strong", null, "\u{1F6A9} \uBCF5\uC218 \uC815\uB2F5 / \uBAA8\uD638\uC131 \uC9C0\uC801:"), " ", att.ambiguityReport),
-      att.optionEvaluations && /* @__PURE__ */ import_react23.default.createElement("details", { className: "text-xs text-slate-300 pt-1" }, /* @__PURE__ */ import_react23.default.createElement("summary", { className: "cursor-pointer font-bold text-slate-400 hover:text-cyan-300" }, "\u25B8 \uC218\uD5D8\uC0DD \uC5D0\uC774\uC804\uD2B8\uC758 \uC120\uC9C0 \u2460~\u2464 \uC18C\uAC70 \uADFC\uAC70 \uD3BC\uCCD0\uBCF4\uAE30"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "mt-2 space-y-1 pl-2 border-l-2 border-cyan-500/30" }, ["1", "2", "3", "4", "5"].map(
-        (k) => att.optionEvaluations[k] ? /* @__PURE__ */ import_react23.default.createElement("div", { key: k }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-cyan-300 mr-1.5" }, String.fromCharCode(9311 + Number(k))), att.optionEvaluations[k]) : null
+      /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-slate-400 mr-1" }, "[\uD480\uC774 \uCD94\uB860]"), att.reasoningTrace),
+      att.hasAmbiguity && att.ambiguityReport && /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/30 text-rose-200 text-xs" }, /* @__PURE__ */ import_react22.default.createElement("strong", null, "\u{1F6A9} \uBCF5\uC218 \uC815\uB2F5 / \uBAA8\uD638\uC131 \uC9C0\uC801:"), " ", att.ambiguityReport),
+      att.optionEvaluations && /* @__PURE__ */ import_react22.default.createElement("details", { className: "text-xs text-slate-300 pt-1" }, /* @__PURE__ */ import_react22.default.createElement("summary", { className: "cursor-pointer font-bold text-slate-400 hover:text-cyan-300" }, "\u25B8 \uC218\uD5D8\uC0DD \uC5D0\uC774\uC804\uD2B8\uC758 \uC120\uC9C0 \u2460~\u2464 \uC18C\uAC70 \uADFC\uAC70 \uD3BC\uCCD0\uBCF4\uAE30"), /* @__PURE__ */ import_react22.default.createElement("div", { className: "mt-2 space-y-1 pl-2 border-l-2 border-cyan-500/30" }, ["1", "2", "3", "4", "5"].map(
+        (k) => att.optionEvaluations[k] ? /* @__PURE__ */ import_react22.default.createElement("div", { key: k }, /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-cyan-300 mr-1.5" }, String.fromCharCode(9311 + Number(k))), att.optionEvaluations[k]) : null
       )))
-    )), audit.criticReport && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-3.5 rounded-xl bg-indigo-950/25 border border-indigo-400/30 space-y-2" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "font-extrabold text-indigo-300" }, "\u{1F468}\u200D\u2696\uFE0F \uC218\uC11D \uAC80\uD1A0\uC704\uC6D0 \uC5D0\uC774\uC804\uD2B8 \uCD5C\uC885 \uD3C9\uACB0 \uBC0F \uAD50\uC815 \uBCF4\uACE0"), audit.criticReport.defectAnalysis && /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-amber-300 mr-1.5" }, "[\uACB0\uD568 \uC6D0\uC778 \uBD84\uC11D]"), audit.criticReport.defectAnalysis), /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-emerald-300 mr-1.5" }, audit.verdict === "SELF_CORRECTED" ? "[\uC790\uAC00 \uAD50\uC815 \uC870\uCE58]" : "[\uAC10\uC218 \uCD1D\uD3C9]"), audit.criticReport.summary), Array.isArray(audit.criticReport.checklist) && audit.criticReport.checklist.length > 0 && /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap gap-1.5 pt-1" }, audit.criticReport.checklist.map((chk, i) => /* @__PURE__ */ import_react23.default.createElement(
+    )), audit.criticReport && /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-3.5 rounded-xl bg-indigo-950/25 border border-indigo-400/30 space-y-2" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "font-extrabold text-indigo-300" }, "\u{1F468}\u200D\u2696\uFE0F \uC218\uC11D \uAC80\uD1A0\uC704\uC6D0 \uC5D0\uC774\uC804\uD2B8 \uCD5C\uC885 \uD3C9\uACB0 \uBC0F \uAD50\uC815 \uBCF4\uACE0"), audit.criticReport.defectAnalysis && /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-amber-300 mr-1.5" }, "[\uACB0\uD568 \uC6D0\uC778 \uBD84\uC11D]"), audit.criticReport.defectAnalysis), /* @__PURE__ */ import_react22.default.createElement("p", { className: "text-slate-200 leading-relaxed m-0" }, /* @__PURE__ */ import_react22.default.createElement("strong", { className: "text-emerald-300 mr-1.5" }, audit.verdict === "SELF_CORRECTED" ? "[\uC790\uAC00 \uAD50\uC815 \uC870\uCE58]" : "[\uAC10\uC218 \uCD1D\uD3C9]"), audit.criticReport.summary), Array.isArray(audit.criticReport.checklist) && audit.criticReport.checklist.length > 0 && /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex flex-wrap gap-1.5 pt-1" }, audit.criticReport.checklist.map((chk, i) => /* @__PURE__ */ import_react22.default.createElement(
       "span",
       {
         key: i,
@@ -14117,12 +13513,12 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     )))));
   }
   function PassageRender({ text, label, type, darkMode = true }) {
-    const { singleBodyText, footnoteLines } = (0, import_react23.useMemo)(() => {
+    const { singleBodyText, footnoteLines } = (0, import_react22.useMemo)(() => {
       const { bodyText, footnoteLines: fns } = splitPassageAndFootnotes(text);
       const merged = bodyText.replace(/-\r?\n\s*([a-z])/g, "$1").replace(/\r?\n+/g, " ").replace(/[ \t]{2,}/g, " ").trim();
       return { singleBodyText: merged, footnoteLines: fns };
     }, [text]);
-    const parts = (0, import_react23.useMemo)(() => {
+    const parts = (0, import_react22.useMemo)(() => {
       if (!singleBodyText) return [];
       const resultParts = [];
       const re = /\[BLANK\]|\[TARGET:([^\]]+)\]|\[([①②③④⑤])([^\]]*)\]|\{([①②③④⑤])\}/g;
@@ -14150,15 +13546,15 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     }, [singleBodyText]);
     if (!text) return null;
     const isIrrelevant = type === "irrelevant";
-    return /* @__PURE__ */ import_react23.default.createElement(
+    return /* @__PURE__ */ import_react22.default.createElement(
       "div",
       {
         className: `p-4 sm:p-5 rounded-xl mb-4 border ${darkMode ? "bg-slate-900/60 border-slate-700/70 text-slate-100" : "bg-slate-50 border-slate-300 text-slate-900"}`
       },
-      label && /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-2.5" }, label),
-      /* @__PURE__ */ import_react23.default.createElement("p", { className: "leading-[2.05] m-0 font-serif tracking-wide text-justify indent-3" }, parts.map((p, i) => {
+      label && /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-2.5" }, label),
+      /* @__PURE__ */ import_react22.default.createElement("p", { className: "leading-[2.05] m-0 font-serif tracking-wide text-justify indent-3" }, parts.map((p, i) => {
         if (p.kind === "blank") {
-          return /* @__PURE__ */ import_react23.default.createElement(
+          return /* @__PURE__ */ import_react22.default.createElement(
             "span",
             {
               key: i,
@@ -14168,7 +13564,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           );
         }
         if (p.kind === "target") {
-          return /* @__PURE__ */ import_react23.default.createElement(
+          return /* @__PURE__ */ import_react22.default.createElement(
             "span",
             {
               key: i,
@@ -14178,18 +13574,18 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           );
         }
         if (p.kind === "underline") {
-          return /* @__PURE__ */ import_react23.default.createElement(
+          return /* @__PURE__ */ import_react22.default.createElement(
             "span",
             {
               key: i,
               className: `underline decoration-2 decoration-purple-400 underline-offset-4 font-bold mx-0.5 ${darkMode ? "text-white" : "text-slate-900"}`
             },
-            /* @__PURE__ */ import_react23.default.createElement("sup", { className: "text-xs text-purple-300 font-extrabold mr-0.5" }, p.num),
+            /* @__PURE__ */ import_react22.default.createElement("sup", { className: "text-xs text-purple-300 font-extrabold mr-0.5" }, p.num),
             p.word
           );
         }
         if (p.kind === "marker") {
-          return /* @__PURE__ */ import_react23.default.createElement(
+          return /* @__PURE__ */ import_react22.default.createElement(
             "span",
             {
               key: i,
@@ -14198,9 +13594,9 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             isIrrelevant ? p.num : `[ ${p.num} ]`
           );
         }
-        return /* @__PURE__ */ import_react23.default.createElement("span", { key: i }, p.value);
+        return /* @__PURE__ */ import_react22.default.createElement("span", { key: i }, p.value);
       })),
-      footnoteLines.length > 0 && /* @__PURE__ */ import_react23.default.createElement("div", { className: "mt-3 pt-2 border-t border-slate-700/40 text-right text-xs text-slate-400 font-sans space-y-0.5" }, footnoteLines.map((fn, idx) => /* @__PURE__ */ import_react23.default.createElement("div", { key: idx }, fn)))
+      footnoteLines.length > 0 && /* @__PURE__ */ import_react22.default.createElement("div", { className: "mt-3 pt-2 border-t border-slate-700/40 text-right text-xs text-slate-400 font-sans space-y-0.5" }, footnoteLines.map((fn, idx) => /* @__PURE__ */ import_react22.default.createElement("div", { key: idx }, fn)))
     );
   }
   function SummaryBox({ summarySentence }) {
@@ -14219,16 +13615,16 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     if (lastIndex < summarySentence.length) {
       parts.push({ kind: "text", value: summarySentence.slice(lastIndex) });
     }
-    return /* @__PURE__ */ import_react23.default.createElement("div", { className: "mb-4" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex justify-center my-2", "aria-hidden": "true" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "w-8 h-8 rounded-full flex items-center justify-center text-sm font-black bg-violet-500/20 text-violet-200 border border-violet-400/40" }, "\u2193")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 sm:p-5 rounded-xl bg-violet-950/30 border border-violet-500/40" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold text-violet-300 uppercase tracking-wider mb-2" }, "Summary (\uC694\uC57D\uBB38)"), /* @__PURE__ */ import_react23.default.createElement("p", { className: "leading-[2.0] text-slate-100 m-0 font-serif" }, parts.map(
-      (p, i) => p.kind === "blank" ? /* @__PURE__ */ import_react23.default.createElement(
+    return /* @__PURE__ */ import_react22.default.createElement("div", { className: "mb-4" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "flex justify-center my-2", "aria-hidden": "true" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "w-8 h-8 rounded-full flex items-center justify-center text-sm font-black bg-violet-500/20 text-violet-200 border border-violet-400/40" }, "\u2193")), /* @__PURE__ */ import_react22.default.createElement("div", { className: "p-4 sm:p-5 rounded-xl bg-violet-950/30 border border-violet-500/40" }, /* @__PURE__ */ import_react22.default.createElement("div", { className: "text-[11px] font-extrabold text-violet-300 uppercase tracking-wider mb-2" }, "Summary (\uC694\uC57D\uBB38)"), /* @__PURE__ */ import_react22.default.createElement("p", { className: "leading-[2.0] text-slate-100 m-0 font-serif" }, parts.map(
+      (p, i) => p.kind === "blank" ? /* @__PURE__ */ import_react22.default.createElement(
         "span",
         {
           key: i,
           className: "inline-flex items-center gap-1.5 mx-1.5 px-3 py-0.5 rounded bg-violet-500/25 border-b-2 border-violet-300 font-bold text-violet-100"
         },
-        /* @__PURE__ */ import_react23.default.createElement("span", null, p.label),
-        /* @__PURE__ */ import_react23.default.createElement("span", { className: "tracking-widest opacity-75" }, "________")
-      ) : /* @__PURE__ */ import_react23.default.createElement("span", { key: i }, p.value)
+        /* @__PURE__ */ import_react22.default.createElement("span", null, p.label),
+        /* @__PURE__ */ import_react22.default.createElement("span", { className: "tracking-widest opacity-75" }, "________")
+      ) : /* @__PURE__ */ import_react22.default.createElement("span", { key: i }, p.value)
     ))));
   }
   function OrderingDisplay({ structure }) {
@@ -14241,15 +13637,15 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       B: { label: "(B)", cls: "border-emerald-500/40 bg-emerald-950/20 text-emerald-300" },
       C: { label: "(C)", cls: "border-purple-500/40 bg-purple-950/20 text-purple-300" }
     };
-    return /* @__PURE__ */ import_react23.default.createElement("div", { className: "space-y-2.5 mb-4" }, ["intro", "A", "B", "C"].map((key) => {
+    return /* @__PURE__ */ import_react22.default.createElement("div", { className: "space-y-2.5 mb-4" }, ["intro", "A", "B", "C"].map((key) => {
       const val = structure[key];
       if (!val) return null;
-      return /* @__PURE__ */ import_react23.default.createElement("div", { key, className: `p-3.5 sm:p-4 rounded-xl border ${meta[key].cls}` }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "inline-block text-xs font-extrabold mr-2 px-2 py-0.5 rounded bg-white/10" }, meta[key].label), /* @__PURE__ */ import_react23.default.createElement("span", { className: "leading-[1.95] text-slate-100 font-serif" }, val));
+      return /* @__PURE__ */ import_react22.default.createElement("div", { key, className: `p-3.5 sm:p-4 rounded-xl border ${meta[key].cls}` }, /* @__PURE__ */ import_react22.default.createElement("span", { className: "inline-block text-xs font-extrabold mr-2 px-2 py-0.5 rounded bg-white/10" }, meta[key].label), /* @__PURE__ */ import_react22.default.createElement("span", { className: "leading-[1.95] text-slate-100 font-serif" }, val));
     }));
   }
 
   // src/components/resultCard.jsx
-  var import_react24 = __toESM(require_react(), 1);
+  var import_react23 = __toESM(require_react(), 1);
   function BlueprintPlannerPanel({
     blueprint,
     isBusy,
@@ -14269,13 +13665,13 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       { label: "\uCD94\uB860\xB7\uD568\uC758 \uAE4A\uC774", score: blueprint.inference_score ?? 85, barCls: "from-purple-500 to-indigo-500" },
       { label: "\uC5B4\uBC95\xB7\uC5B4\uD718 \uC7A0\uC7AC\uB825", score: blueprint.linguistic_score ?? 85, barCls: "from-emerald-500 to-teal-500" }
     ];
-    return /* @__PURE__ */ import_react24.default.createElement(
+    return /* @__PURE__ */ import_react23.default.createElement(
       "section",
       {
         "aria-label": "\uC790\uC728 \uC9C0\uBB38 \uC9C4\uB2E8 \uBC0F N\uC81C \uCD9C\uC81C \uC124\uACC4\uB3C4",
         className: "mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-indigo-950/55 via-slate-900/95 to-slate-950 border border-indigo-400/40 shadow-xl space-y-4"
       },
-      /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-indigo-500/25" }, /* @__PURE__ */ import_react24.default.createElement("div", null, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-base" }, "\u{1F9ED}"), /* @__PURE__ */ import_react24.default.createElement("h3", { className: "m-0 text-sm sm:text-base font-black text-indigo-200" }, "AI \uC9C0\uBB38 DNA \uC9C4\uB2E8 & N\uC81C \uD0C0\uAC9F \uBD84\uC0B0 \uC124\uACC4\uB3C4 (Blueprint)"), /* @__PURE__ */ import_react24.default.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500/25 text-indigo-200 border border-indigo-400/35" }, "\uACF5\uC720 \uBA54\uBAA8\uB9AC \uD0C0\uAC9F \uBD84\uC0B0 \uC5F0\uB3D9")), /* @__PURE__ */ import_react24.default.createElement("p", { className: "text-xs text-slate-400 m-0 mt-1" }, "\uB17C\uB9AC \uC804\uAC1C \uD328\uD134:", " ", /* @__PURE__ */ import_react24.default.createElement("strong", { className: "text-slate-200" }, blueprint.structure_pattern))), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ import_react24.default.createElement(
+      /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-indigo-500/25" }, /* @__PURE__ */ import_react23.default.createElement("div", null, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-base" }, "\u{1F9ED}"), /* @__PURE__ */ import_react23.default.createElement("h3", { className: "m-0 text-sm sm:text-base font-black text-indigo-200" }, "AI \uC9C0\uBB38 DNA \uC9C4\uB2E8 & N\uC81C \uD0C0\uAC9F \uBD84\uC0B0 \uC124\uACC4\uB3C4 (Blueprint)"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500/25 text-indigo-200 border border-indigo-400/35" }, "\uACF5\uC720 \uBA54\uBAA8\uB9AC \uD0C0\uAC9F \uBD84\uC0B0 \uC5F0\uB3D9")), /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-xs text-slate-400 m-0 mt-1" }, "\uB17C\uB9AC \uC804\uAC1C \uD328\uD134:", " ", /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-slate-200" }, blueprint.structure_pattern))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14284,7 +13680,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: "px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-indigo-200 border border-indigo-500/30 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
         },
         "\u{1F504} \uC7AC\uC9C4\uB2E8"
-      ), /* @__PURE__ */ import_react24.default.createElement(
+      ), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14294,24 +13690,24 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         },
         "\u2715"
       ))),
-      /* @__PURE__ */ import_react24.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5" }, metrics.map((m) => /* @__PURE__ */ import_react24.default.createElement("div", { key: m.label, className: "p-3 rounded-xl bg-slate-950/80 border border-slate-800" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center justify-between text-xs mb-1.5" }, /* @__PURE__ */ import_react24.default.createElement("span", { className: "font-bold text-slate-300" }, m.label), /* @__PURE__ */ import_react24.default.createElement("span", { className: "font-mono font-extrabold text-white" }, m.score, "%")), /* @__PURE__ */ import_react24.default.createElement("div", { className: "w-full h-2 rounded-full bg-slate-800 overflow-hidden" }, /* @__PURE__ */ import_react24.default.createElement(
+      /* @__PURE__ */ import_react23.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5" }, metrics.map((m) => /* @__PURE__ */ import_react23.default.createElement("div", { key: m.label, className: "p-3 rounded-xl bg-slate-950/80 border border-slate-800" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center justify-between text-xs mb-1.5" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-bold text-slate-300" }, m.label), /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-mono font-extrabold text-white" }, m.score, "%")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "w-full h-2 rounded-full bg-slate-800 overflow-hidden" }, /* @__PURE__ */ import_react23.default.createElement(
         "div",
         {
           className: `h-full rounded-full bg-gradient-to-r ${m.barCls}`,
           style: { width: `${Math.min(100, Math.max(8, m.score))}%` }
         }
       ))))),
-      /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-3.5 rounded-xl bg-indigo-950/35 border border-indigo-400/30 text-xs sm:text-sm text-indigo-100 leading-relaxed" }, /* @__PURE__ */ import_react24.default.createElement("strong", { className: "text-indigo-300 mr-1.5" }, "\u{1F4A1} \uD50C\uB798\uB108 \uC804\uB7B5 \uBE0C\uB9AC\uD551:"), blueprint.executive_briefing),
-      validPortfolio.length > 0 && /* @__PURE__ */ import_react24.default.createElement("div", { className: "space-y-2.5" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-xs font-extrabold text-slate-300" }, "\u{1F3AF} \uCD5C\uC801 \uCD94\uCC9C \uD3EC\uD2B8\uD3F4\uB9AC\uC624 \uBC0F \uBB38\uD56D\uBCC4 \uD0C0\uAC9F \uBD84\uC0B0 \uBC30\uC815 (", validPortfolio.length, "\uC885)"), /* @__PURE__ */ import_react24.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" }, validPortfolio.map((item, idx) => {
+      /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-3.5 rounded-xl bg-indigo-950/35 border border-indigo-400/30 text-xs sm:text-sm text-indigo-100 leading-relaxed" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-indigo-300 mr-1.5" }, "\u{1F4A1} \uD50C\uB798\uB108 \uC804\uB7B5 \uBE0C\uB9AC\uD551:"), blueprint.executive_briefing),
+      validPortfolio.length > 0 && /* @__PURE__ */ import_react23.default.createElement("div", { className: "space-y-2.5" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-xs font-extrabold text-slate-300" }, "\u{1F3AF} \uCD5C\uC801 \uCD94\uCC9C \uD3EC\uD2B8\uD3F4\uB9AC\uC624 \uBC0F \uBB38\uD56D\uBCC4 \uD0C0\uAC9F \uBD84\uC0B0 \uBC30\uC815 (", validPortfolio.length, "\uC885)"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" }, validPortfolio.map((item, idx) => {
         const preset = STEM_PRESETS.find((p) => p.type === item.type_code);
         const meta = TYPE_META[item.type_code] || TYPE_META.custom;
-        return /* @__PURE__ */ import_react24.default.createElement(
+        return /* @__PURE__ */ import_react23.default.createElement(
           "div",
           {
             key: `${item.type_code}_${idx}`,
             className: "p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 flex flex-col justify-between gap-2.5"
           },
-          /* @__PURE__ */ import_react24.default.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react24.default.createElement(
+          /* @__PURE__ */ import_react23.default.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ import_react23.default.createElement(
             "span",
             {
               className: "text-xs px-2.5 py-0.5 rounded-lg font-extrabold",
@@ -14327,8 +13723,8 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             meta.emoji,
             " ",
             preset?.label || item.type_code
-          ), /* @__PURE__ */ import_react24.default.createElement("span", { className: "px-2 py-0.5 rounded-md text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30" }, "\uC801\uD569\uB3C4 ", item.fit_score, "%")), /* @__PURE__ */ import_react24.default.createElement("p", { className: "text-xs text-slate-300 leading-relaxed m-0" }, item.rationale), /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-2 rounded-lg bg-indigo-950/40 border border-indigo-500/25 text-[11px] text-indigo-200 leading-relaxed" }, /* @__PURE__ */ import_react24.default.createElement("strong", { className: "text-indigo-300" }, "\u{1F3AF} \uBC30\uC815 \uD0C0\uAC9F:"), " ", item.assigned_target)),
-          /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex justify-end" }, /* @__PURE__ */ import_react24.default.createElement(
+          ), /* @__PURE__ */ import_react23.default.createElement("span", { className: "px-2 py-0.5 rounded-md text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30" }, "\uC801\uD569\uB3C4 ", item.fit_score, "%")), /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-xs text-slate-300 leading-relaxed m-0" }, item.rationale), /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-2 rounded-lg bg-indigo-950/40 border border-indigo-500/25 text-[11px] text-indigo-200 leading-relaxed" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-indigo-300" }, "\u{1F3AF} \uBC30\uC815 \uD0C0\uAC9F:"), " ", item.assigned_target)),
+          /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex justify-end" }, /* @__PURE__ */ import_react23.default.createElement(
             "button",
             {
               type: "button",
@@ -14340,8 +13736,8 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           ))
         );
       }))),
-      Array.isArray(blueprint.unsuitable_types) && blueprint.unsuitable_types.length > 0 && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-3 rounded-xl bg-rose-950/25 border border-rose-500/25 text-xs text-rose-200" }, /* @__PURE__ */ import_react24.default.createElement("strong", { className: "text-rose-300 mr-1.5" }, "\u{1F6AB} \uCD9C\uC81C \uBE44\uAD8C\uC7A5 \uC720\uD615:"), blueprint.unsuitable_types.join(" \xB7 ")),
-      portfolioTypeCodes.length > 0 && /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800" }, /* @__PURE__ */ import_react24.default.createElement(
+      Array.isArray(blueprint.unsuitable_types) && blueprint.unsuitable_types.length > 0 && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-3 rounded-xl bg-rose-950/25 border border-rose-500/25 text-xs text-rose-200" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-rose-300 mr-1.5" }, "\u{1F6AB} \uCD9C\uC81C \uBE44\uAD8C\uC7A5 \uC720\uD615:"), blueprint.unsuitable_types.join(" \xB7 ")),
+      portfolioTypeCodes.length > 0 && /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800" }, /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14352,7 +13748,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         "\u{1F4CC} N\uC81C \uC720\uD615 \uC120\uD0DD\uC5D0\uB9CC \uBC18\uC601 (",
         portfolioTypeCodes.length,
         "\uC885)"
-      ), /* @__PURE__ */ import_react24.default.createElement(
+      ), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14386,22 +13782,22 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     isRegenerating = false,
     darkMode = true
   }) {
-    const [showAnalysis, setShowAnalysis] = (0, import_react24.useState)(false);
-    const [showAudit, setShowAudit] = (0, import_react24.useState)(false);
-    const [showSolution, setShowSolution] = (0, import_react24.useState)(true);
-    const [isEditing, setIsEditing] = (0, import_react24.useState)(false);
-    const [draftQuestion, setDraftQuestion] = (0, import_react24.useState)("");
-    const [draftOptions, setDraftOptions] = (0, import_react24.useState)([]);
-    const [showRegenPanel, setShowRegenPanel] = (0, import_react24.useState)(false);
-    const [regenCondition, setRegenCondition] = (0, import_react24.useState)("");
-    (0, import_react24.useEffect)(() => {
+    const [showAnalysis, setShowAnalysis] = (0, import_react23.useState)(false);
+    const [showAudit, setShowAudit] = (0, import_react23.useState)(false);
+    const [showSolution, setShowSolution] = (0, import_react23.useState)(true);
+    const [isEditing, setIsEditing] = (0, import_react23.useState)(false);
+    const [draftQuestion, setDraftQuestion] = (0, import_react23.useState)("");
+    const [draftOptions, setDraftOptions] = (0, import_react23.useState)([]);
+    const [showRegenPanel, setShowRegenPanel] = (0, import_react23.useState)(false);
+    const [regenCondition, setRegenCondition] = (0, import_react23.useState)("");
+    (0, import_react23.useEffect)(() => {
       if (result) {
         setDraftQuestion(result.question || "");
         setDraftOptions(Array.isArray(result.options) ? [...result.options] : []);
         setShowRegenPanel(false);
       }
     }, [result]);
-    const quickChips = (0, import_react24.useMemo)(() => getRegenQuickChips(itemType), [itemType]);
+    const quickChips = (0, import_react23.useMemo)(() => getRegenQuickChips(itemType), [itemType]);
     const handleTriggerRegen = (condText = "") => {
       if (!onRegenerate || isRegenerating) return;
       const clean = typeof condText === "string" ? condText.trim() : "";
@@ -14417,7 +13813,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     };
     const renderRegenConditionDrawer = () => {
       if (!showRegenPanel || !onRegenerate) return null;
-      return /* @__PURE__ */ import_react24.default.createElement("div", { className: "mb-4 p-4 rounded-xl bg-slate-950/90 border border-cyan-400/45 shadow-inner space-y-3" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-xs font-extrabold text-cyan-200 flex items-center gap-1.5" }, /* @__PURE__ */ import_react24.default.createElement("span", null, "\u{1F39B}\uFE0F \uB9DE\uCDA4 \uC870\uAC74 \uC9C0\uC815 \uC7AC\uC0DD\uC131"), /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-[11px] font-normal text-slate-400" }, "\uC6D0\uD558\uB294 \uCD9C\uC81C \uBC29\uD5A5\xB7\uD0C0\uAC9F \uC704\uCE58\xB7\uB09C\uC774\uB3C4 \uC870\uAC74\uC744 \uC785\uB825\uD558\uBA74 AI\uAC00 \uCD5C\uC6B0\uC120 \uBC18\uC601\uD569\uB2C8\uB2E4.")), /* @__PURE__ */ import_react24.default.createElement(
+      return /* @__PURE__ */ import_react23.default.createElement("div", { className: "mb-4 p-4 rounded-xl bg-slate-950/90 border border-cyan-400/45 shadow-inner space-y-3" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-xs font-extrabold text-cyan-200 flex items-center gap-1.5" }, /* @__PURE__ */ import_react23.default.createElement("span", null, "\u{1F39B}\uFE0F \uB9DE\uCDA4 \uC870\uAC74 \uC9C0\uC815 \uC7AC\uC0DD\uC131"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-[11px] font-normal text-slate-400" }, "\uC6D0\uD558\uB294 \uCD9C\uC81C \uBC29\uD5A5\xB7\uD0C0\uAC9F \uC704\uCE58\xB7\uB09C\uC774\uB3C4 \uC870\uAC74\uC744 \uC785\uB825\uD558\uBA74 AI\uAC00 \uCD5C\uC6B0\uC120 \uBC18\uC601\uD569\uB2C8\uB2E4.")), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14425,7 +13821,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: "text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded cursor-pointer"
         },
         "\uB2EB\uAE30 \u2715"
-      )), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap gap-1.5" }, quickChips.map((chip, idx) => /* @__PURE__ */ import_react24.default.createElement(
+      )), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap gap-1.5" }, quickChips.map((chip, idx) => /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           key: idx,
@@ -14436,7 +13832,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         },
         "+ ",
         chip
-      ))), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-col sm:flex-row gap-2" }, /* @__PURE__ */ import_react24.default.createElement(
+      ))), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-col sm:flex-row gap-2" }, /* @__PURE__ */ import_react23.default.createElement(
         "input",
         {
           type: "text",
@@ -14452,7 +13848,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           },
           className: "flex-1 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm bg-slate-900 border border-slate-700 focus:border-cyan-400 text-white outline-none"
         }
-      ), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react24.default.createElement(
+      ), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14461,7 +13857,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: "px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow hover:brightness-110 disabled:opacity-40 cursor-pointer"
         },
         isRegenerating ? "\u23F3 \uBC18\uC601 \uC911..." : "\u2728 \uC870\uAC74 \uBC18\uC601 \uC7AC\uC0DD\uC131"
-      ), /* @__PURE__ */ import_react24.default.createElement(
+      ), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14473,11 +13869,11 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         "\u26A1 \uBC14\uB85C \uC7AC\uC0DD\uC131"
       ))));
     };
-    const structuralIssues = (0, import_react24.useMemo)(
+    const structuralIssues = (0, import_react23.useMemo)(
       () => result?.is_suitable === false ? [] : validateQuestionStructure(result, itemType),
       [result, itemType]
     );
-    const diffMeta = (0, import_react24.useMemo)(
+    const diffMeta = (0, import_react23.useMemo)(
       () => result ? evaluateQuestionDifficulty(itemType, result, rawPassage) : null,
       [itemType, result, rawPassage]
     );
@@ -14517,13 +13913,13 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       setIsEditing(false);
     };
     if (result.is_suitable === false) {
-      return /* @__PURE__ */ import_react24.default.createElement(
+      return /* @__PURE__ */ import_react23.default.createElement(
         "div",
         {
           role: "alert",
           className: "p-5 rounded-2xl mb-4 bg-rose-950/30 border border-rose-500/40 shadow-lg"
         },
-        /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-rose-300 mb-3" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-xl", "aria-hidden": "true" }, "\u26A0\uFE0F"), /* @__PURE__ */ import_react24.default.createElement("h3", { className: "m-0 text-base font-extrabold" }, questionNumber ? `[\uBB38\uD56D ${questionNumber} - ${itemLabel}] ` : "", "\uC120\uD0DD\uD55C \uC720\uD615\uC73C\uB85C \uCD9C\uC81C\uD558\uAE30\uC5D0 \uC801\uD569\uD558\uC9C0 \uC54A\uC740 \uC9C0\uBB38\uC785\uB2C8\uB2E4")), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center gap-1.5" }, onRegenerate && /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-rose-300 mb-3" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-xl", "aria-hidden": "true" }, "\u26A0\uFE0F"), /* @__PURE__ */ import_react23.default.createElement("h3", { className: "m-0 text-base font-extrabold" }, questionNumber ? `[\uBB38\uD56D ${questionNumber} - ${itemLabel}] ` : "", "\uC120\uD0DD\uD55C \uC720\uD615\uC73C\uB85C \uCD9C\uC81C\uD558\uAE30\uC5D0 \uC801\uD569\uD558\uC9C0 \uC54A\uC740 \uC9C0\uBB38\uC785\uB2C8\uB2E4")), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-1.5" }, onRegenerate && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14533,7 +13929,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-800 text-cyan-200 border border-cyan-400/40 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
           },
           isRegenerating ? "\u23F3 \uC7AC\uC0DD\uC131 \uC911..." : "\u{1F504} \uC870\uAC74 \uC785\uB825\xB7\uC7AC\uC0DD\uC131"
-        ), onDelete && /* @__PURE__ */ import_react24.default.createElement(
+        ), onDelete && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14544,8 +13940,8 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F5D1}\uFE0F \uC0AD\uC81C"
         ))),
         renderRegenConditionDrawer(),
-        /* @__PURE__ */ import_react24.default.createElement("p", { className: "text-sm text-slate-200 leading-relaxed mb-4" }, /* @__PURE__ */ import_react24.default.createElement("strong", { className: "text-rose-300" }, "\uCD9C\uC81C \uC2EC\uC758 \uC758\uACAC:"), " ", result.unsuitable_reason),
-        result.recommended_type && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-3.5 rounded-xl bg-slate-900/80 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-sm font-bold text-amber-200" }, "\u{1F4A1} \uCD94\uCC9C \uB300\uCCB4 \uC720\uD615:", " ", /* @__PURE__ */ import_react24.default.createElement("span", { className: "underline underline-offset-4" }, recommendedIdx !== -1 ? STEM_PRESETS[recommendedIdx].label : result.recommended_type)), recommendedIdx !== -1 && onSwitchRecommended && /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-sm text-slate-200 leading-relaxed mb-4" }, /* @__PURE__ */ import_react23.default.createElement("strong", { className: "text-rose-300" }, "\uCD9C\uC81C \uC2EC\uC758 \uC758\uACAC:"), " ", result.unsuitable_reason),
+        result.recommended_type && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-3.5 rounded-xl bg-slate-900/80 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-sm font-bold text-amber-200" }, "\u{1F4A1} \uCD94\uCC9C \uB300\uCCB4 \uC720\uD615:", " ", /* @__PURE__ */ import_react23.default.createElement("span", { className: "underline underline-offset-4" }, recommendedIdx !== -1 ? STEM_PRESETS[recommendedIdx].label : result.recommended_type)), recommendedIdx !== -1 && onSwitchRecommended && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14558,12 +13954,12 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         ))
       );
     }
-    return /* @__PURE__ */ import_react24.default.createElement(
+    return /* @__PURE__ */ import_react23.default.createElement(
       "article",
       {
         className: `rounded-2xl p-4 sm:p-6 mb-5 border shadow-lg ${darkMode ? "bg-slate-900/75 border-purple-500/25" : "bg-white border-purple-300"}`
       },
-      /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-4" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, questionNumber !== null && /* @__PURE__ */ import_react24.default.createElement("span", { className: "px-2.5 py-1 rounded-lg text-xs font-black text-white bg-gradient-to-r from-purple-600 to-indigo-600" }, "\uBB38\uD56D #", questionNumber), /* @__PURE__ */ import_react24.default.createElement(
+      /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-4" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, questionNumber !== null && /* @__PURE__ */ import_react23.default.createElement("span", { className: "px-2.5 py-1 rounded-lg text-xs font-black text-white bg-gradient-to-r from-purple-600 to-indigo-600" }, "\uBB38\uD56D #", questionNumber), /* @__PURE__ */ import_react23.default.createElement(
         "span",
         {
           className: "text-xs px-2.5 py-1 rounded-lg font-extrabold",
@@ -14576,7 +13972,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         meta.emoji,
         " ",
         itemLabel || itemType
-      ), sourceTitle && /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-[11px] px-2.5 py-1 rounded-lg font-extrabold bg-amber-500/15 text-amber-200 border border-amber-400/35" }, "\u{1F4C4} ", sourceTitle), folderName && /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-[11px] px-2 py-1 rounded-lg font-bold bg-slate-800 text-slate-300 border border-slate-700" }, "\u{1F4C1} ", folderName), Array.isArray(itemTags) && itemTags.slice(0, 3).map((tg) => /* @__PURE__ */ import_react24.default.createElement(
+      ), sourceTitle && /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-[11px] px-2.5 py-1 rounded-lg font-extrabold bg-amber-500/15 text-amber-200 border border-amber-400/35" }, "\u{1F4C4} ", sourceTitle), folderName && /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-[11px] px-2 py-1 rounded-lg font-bold bg-slate-800 text-slate-300 border border-slate-700" }, "\u{1F4C1} ", folderName), Array.isArray(itemTags) && itemTags.slice(0, 3).map((tg) => /* @__PURE__ */ import_react23.default.createElement(
         "span",
         {
           key: tg,
@@ -14584,7 +13980,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         },
         "#",
         tg
-      )), /* @__PURE__ */ import_react24.default.createElement(
+      )), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14594,15 +13990,15 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: `text-xs px-2.5 py-1 rounded-lg font-black border transition ${onUpdateResult ? "cursor-pointer hover:brightness-110" : "cursor-default"} ${effectivePoints === 3 ? "bg-rose-500/20 text-rose-200 border-rose-400/50" : "bg-slate-800 text-slate-300 border-slate-600"}`
         },
         effectivePoints === 3 ? "\u{1F525} [3\uC810]" : "2\uC810",
-        /* @__PURE__ */ import_react24.default.createElement("span", { className: "ml-1 text-[10px] font-mono opacity-80" }, "(\uB09C\uC774\uB3C4 ", result.difficulty_score ?? diffMeta.score, ")")
-      ), result.orchestration_note && /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react23.default.createElement("span", { className: "ml-1 text-[10px] font-mono opacity-80" }, "(\uB09C\uC774\uB3C4 ", result.difficulty_score ?? diffMeta.score, ")")
+      ), result.orchestration_note && /* @__PURE__ */ import_react23.default.createElement(
         "span",
         {
           title: result.orchestration_note,
           className: "text-[11px] px-2.5 py-1 rounded-lg font-extrabold bg-indigo-500/20 text-indigo-200 border border-indigo-400/35"
         },
         "\u{1F9ED} \uD0C0\uAC9F \uBD84\uC0B0 \uC870\uC728\uB428"
-      ), result.applied_regen_condition && /* @__PURE__ */ import_react24.default.createElement(
+      ), result.applied_regen_condition && /* @__PURE__ */ import_react23.default.createElement(
         "span",
         {
           title: `\uBC18\uC601\uB41C \uC7AC\uC0DD\uC131 \uC870\uAC74: ${result.applied_regen_condition}`,
@@ -14610,7 +14006,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         },
         "\u{1F3AF} \uC870\uAC74 \uBC18\uC601: ",
         result.applied_regen_condition
-      ), result.analysis && /* @__PURE__ */ import_react24.default.createElement(
+      ), result.analysis && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14619,7 +14015,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: "px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-300 border border-blue-400/30 hover:bg-blue-500/25 transition cursor-pointer"
         },
         showAnalysis ? "\u25BE \uB2F4\uD654 \uBD84\uC11D \uC811\uAE30" : "\u25B8 \uC9C0\uBB38 \uB2F4\uD654 \uBD84\uC11D"
-      ), result.agent_audit && /* @__PURE__ */ import_react24.default.createElement(
+      ), result.agent_audit && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14627,10 +14023,10 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "aria-expanded": showAudit,
           className: `px-2.5 py-1 rounded-lg text-xs font-extrabold border transition cursor-pointer flex items-center gap-1 ${result.agent_audit.verdict === "SELF_CORRECTED" ? "bg-amber-500/20 text-amber-200 border-amber-400/45 hover:bg-amber-500/30" : "bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25"}`
         },
-        /* @__PURE__ */ import_react24.default.createElement("span", null, result.agent_audit.verdict === "SELF_CORRECTED" ? "\u{1F6E0}\uFE0F AI \uC790\uAC00\uAD50\uC815 \uC644\uB8CC" : "\u{1F6E1}\uFE0F \uBE14\uB77C\uC778\uB4DC \uAC80\uC99D \uD1B5\uACFC"),
-        /* @__PURE__ */ import_react24.default.createElement("span", { className: "font-mono opacity-90" }, "(", result.agent_audit.finalConfidence || 95, "%)"),
-        /* @__PURE__ */ import_react24.default.createElement("span", null, showAudit ? "\u25BE" : "\u25B8 \uC2EC\uC758\uB85D")
-      )), /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, onRegenerate && /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react23.default.createElement("span", null, result.agent_audit.verdict === "SELF_CORRECTED" ? "\u{1F6E0}\uFE0F AI \uC790\uAC00\uAD50\uC815 \uC644\uB8CC" : "\u{1F6E1}\uFE0F \uBE14\uB77C\uC778\uB4DC \uAC80\uC99D \uD1B5\uACFC"),
+        /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-mono opacity-90" }, "(", result.agent_audit.finalConfidence || 95, "%)"),
+        /* @__PURE__ */ import_react23.default.createElement("span", null, showAudit ? "\u25BE" : "\u25B8 \uC2EC\uC758\uB85D")
+      )), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, onRegenerate && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14641,7 +14037,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: `px-3 py-1.5 rounded-lg text-xs font-extrabold border disabled:opacity-40 transition cursor-pointer ${showRegenPanel ? "bg-cyan-500 text-slate-950 border-cyan-300" : "bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25"}`
         },
         isRegenerating ? "\u23F3 \uC7AC\uC0DD\uC131 \uC911..." : showRegenPanel ? "\u{1F39B}\uFE0F \uC7AC\uC0DD\uC131 \uC870\uAC74 \uC811\uAE30" : "\u{1F504} \uC7AC\uC0DD\uC131 (\uC870\uAC74 \uC9C0\uC815)"
-      ), onUpdateResult && !isAllBareCircles && /* @__PURE__ */ import_react24.default.createElement(
+      ), onUpdateResult && !isAllBareCircles && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14649,7 +14045,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700 transition cursor-pointer"
         },
         isEditing ? "\u{1F4BE} \uC218\uC815 \uC644\uB8CC" : "\u270F\uFE0F \uBC1C\uBB38\xB7\uC120\uC9C0 \uB2E4\uB4EC\uAE30"
-      ), /* @__PURE__ */ import_react24.default.createElement(
+      ), /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14658,7 +14054,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: `px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${showSolution ? "bg-purple-500/20 text-purple-200 border-purple-400/40" : "bg-slate-800 text-slate-300 border-slate-600"}`
         },
         showSolution ? "\u{1F441}\uFE0F \uC815\uB2F5\xB7\uD574\uC124 \uD45C\uC2DC" : "\u{1F648} \uC815\uB2F5 \uC228\uAE40"
-      ), bankId && onToggleCart && /* @__PURE__ */ import_react24.default.createElement(
+      ), bankId && onToggleCart && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14667,7 +14063,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           className: `px-3 py-1.5 rounded-lg text-xs font-extrabold border transition cursor-pointer ${isInCart ? "bg-amber-500/25 text-amber-200 border-amber-400/50" : "bg-slate-800 text-slate-200 border-slate-600 hover:border-amber-400/50"}`
         },
         isInCart ? "\u{1F6D2} \uC7A5\uBC14\uAD6C\uB2C8 \uB2F4\uAE40 \u2713" : "\u{1F6D2} \uC7A5\uBC14\uAD6C\uB2C8 \uB2F4\uAE30"
-      ), onDelete && /* @__PURE__ */ import_react24.default.createElement(
+      ), onDelete && /* @__PURE__ */ import_react23.default.createElement(
         "button",
         {
           type: "button",
@@ -14679,14 +14075,14 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         "\u{1F5D1}\uFE0F \uC0AD\uC81C"
       ))),
       renderRegenConditionDrawer(),
-      structuralIssues.length > 0 && /* @__PURE__ */ import_react24.default.createElement(
+      structuralIssues.length > 0 && /* @__PURE__ */ import_react23.default.createElement(
         "div",
         {
           role: "alert",
           className: "mb-4 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         },
-        /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-xs text-rose-200 space-y-0.5" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "font-extrabold text-rose-300" }, "\u26A0\uFE0F \uBB38\uD56D \uD615\uC2DD\xB7\uB9C8\uCEE4 \uC810\uAC80 \uC54C\uB9BC (", structuralIssues.length, "\uAC74)"), /* @__PURE__ */ import_react24.default.createElement("ul", { className: "list-disc list-inside m-0 pl-1" }, structuralIssues.map((iss, idx) => /* @__PURE__ */ import_react24.default.createElement("li", { key: idx }, iss)))),
-        /* @__PURE__ */ import_react24.default.createElement("div", { className: "flex items-center gap-2 shrink-0" }, onRegenerate && /* @__PURE__ */ import_react24.default.createElement(
+        /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-xs text-rose-200 space-y-0.5" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "font-extrabold text-rose-300" }, "\u26A0\uFE0F \uBB38\uD56D \uD615\uC2DD\xB7\uB9C8\uCEE4 \uC810\uAC80 \uC54C\uB9BC (", structuralIssues.length, "\uAC74)"), /* @__PURE__ */ import_react23.default.createElement("ul", { className: "list-disc list-inside m-0 pl-1" }, structuralIssues.map((iss, idx) => /* @__PURE__ */ import_react23.default.createElement("li", { key: idx }, iss)))),
+        /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex items-center gap-2 shrink-0" }, onRegenerate && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14695,7 +14091,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-cyan-400 text-slate-950 hover:bg-cyan-300 disabled:opacity-40 cursor-pointer"
           },
           "\u{1F39B}\uFE0F \uC870\uAC74 \uC9C0\uC815 \uC7AC\uC0DD\uC131"
-        ), onRegenerate && /* @__PURE__ */ import_react24.default.createElement(
+        ), onRegenerate && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14704,7 +14100,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
             className: "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 disabled:opacity-40 cursor-pointer"
           },
           isRegenerating ? "\u23F3 \uC7AC\uC0DD\uC131 \uC911..." : "\u{1F504} \uC989\uC2DC \uC7AC\uC0DD\uC131"
-        ), onDelete && /* @__PURE__ */ import_react24.default.createElement(
+        ), onDelete && /* @__PURE__ */ import_react23.default.createElement(
           "button",
           {
             type: "button",
@@ -14715,12 +14111,12 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "\u{1F5D1}\uFE0F \uBB38\uD56D \uC0AD\uC81C"
         ))
       ),
-      showAnalysis && result.analysis && /* @__PURE__ */ import_react24.default.createElement("div", { className: "mb-4 p-4 rounded-xl bg-blue-950/25 border border-blue-400/25 text-xs sm:text-sm leading-relaxed space-y-1.5" }, Object.entries(result.analysis).map(([key, val]) => {
+      showAnalysis && result.analysis && /* @__PURE__ */ import_react23.default.createElement("div", { className: "mb-4 p-4 rounded-xl bg-blue-950/25 border border-blue-400/25 text-xs sm:text-sm leading-relaxed space-y-1.5" }, Object.entries(result.analysis).map(([key, val]) => {
         if (!val || Array.isArray(val) && val.length === 0) return null;
-        return /* @__PURE__ */ import_react24.default.createElement("div", { key }, /* @__PURE__ */ import_react24.default.createElement("span", { className: "font-extrabold text-blue-300 mr-1.5" }, "- ", ANALYSIS_LABELS[key] || key, ":"), /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-slate-200" }, Array.isArray(val) ? val.join(", ") : String(val)));
+        return /* @__PURE__ */ import_react23.default.createElement("div", { key }, /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-extrabold text-blue-300 mr-1.5" }, "- ", ANALYSIS_LABELS[key] || key, ":"), /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-slate-200" }, Array.isArray(val) ? val.join(", ") : String(val)));
       })),
-      showAudit && result.agent_audit && /* @__PURE__ */ import_react24.default.createElement(AgentAuditPanel, { audit: result.agent_audit }),
-      /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-purple-950/25 border border-purple-400/30" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider text-purple-300 mb-1" }, "\uBC1C\uBB38 (Stem)"), isEditing ? /* @__PURE__ */ import_react24.default.createElement(
+      showAudit && result.agent_audit && /* @__PURE__ */ import_react23.default.createElement(AgentAuditPanel, { audit: result.agent_audit }),
+      /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-purple-950/25 border border-purple-400/30" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider text-purple-300 mb-1" }, "\uBC1C\uBB38 (Stem)"), isEditing ? /* @__PURE__ */ import_react23.default.createElement(
         "input",
         {
           type: "text",
@@ -14729,9 +14125,9 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           "aria-label": "\uBC1C\uBB38 \uC218\uC815",
           className: "w-full px-3 py-2 rounded-lg bg-slate-950 border border-purple-400 text-white font-bold"
         }
-      ) : /* @__PURE__ */ import_react24.default.createElement("p", { className: "font-extrabold leading-relaxed text-white m-0" }, questionNumber !== null ? `${questionNumber}. ` : "", formatStemWithPoints(result.question, effectivePoints))),
-      result.insertion_sentence && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-rose-950/25 border border-rose-400/35" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1.5 text-rose-300" }, "\uC8FC\uC5B4\uC9C4 \uBB38\uC7A5 (Given Sentence)"), /* @__PURE__ */ import_react24.default.createElement("p", { className: "leading-relaxed m-0 text-rose-50 font-serif font-medium" }, result.insertion_sentence)),
-      itemType === "ordering" && result.passage_structure ? /* @__PURE__ */ import_react24.default.createElement(OrderingDisplay, { structure: result.passage_structure }) : /* @__PURE__ */ import_react24.default.createElement(
+      ) : /* @__PURE__ */ import_react23.default.createElement("p", { className: "font-extrabold leading-relaxed text-white m-0" }, questionNumber !== null ? `${questionNumber}. ` : "", formatStemWithPoints(result.question, effectivePoints))),
+      result.insertion_sentence && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 rounded-xl mb-4 bg-rose-950/25 border border-rose-400/35" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1.5 text-rose-300" }, "\uC8FC\uC5B4\uC9C4 \uBB38\uC7A5 (Given Sentence)"), /* @__PURE__ */ import_react23.default.createElement("p", { className: "leading-relaxed m-0 text-rose-50 font-serif font-medium" }, result.insertion_sentence)),
+      itemType === "ordering" && result.passage_structure ? /* @__PURE__ */ import_react23.default.createElement(OrderingDisplay, { structure: result.passage_structure }) : /* @__PURE__ */ import_react23.default.createElement(
         PassageRender,
         {
           text: result.modified_passage || rawPassage,
@@ -14740,35 +14136,35 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           darkMode
         }
       ),
-      itemType === "summary" && result.summary_sentence && /* @__PURE__ */ import_react24.default.createElement(SummaryBox, { summarySentence: result.summary_sentence }),
-      !isEditing && isAllBareCircles ? /* @__PURE__ */ import_react24.default.createElement("div", { className: "grid grid-cols-5 gap-2 mb-3" }, CIRCLE_NUMS.map((circleNum, i) => {
+      itemType === "summary" && result.summary_sentence && /* @__PURE__ */ import_react23.default.createElement(SummaryBox, { summarySentence: result.summary_sentence }),
+      !isEditing && isAllBareCircles ? /* @__PURE__ */ import_react23.default.createElement("div", { className: "grid grid-cols-5 gap-2 mb-3" }, CIRCLE_NUMS.map((circleNum, i) => {
         const isAnswer = showSolution && i === answerIndex;
-        return /* @__PURE__ */ import_react24.default.createElement(
+        return /* @__PURE__ */ import_react23.default.createElement(
           "div",
           {
             key: i,
             className: `flex flex-col sm:flex-row items-center justify-center gap-1.5 py-3 px-2 rounded-xl border transition ${isAnswer ? "bg-emerald-950/40 border-emerald-400/60 text-emerald-200 font-extrabold" : "bg-slate-950/45 border-slate-700/60 text-slate-200 font-bold"}`
           },
-          /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-base" }, circleNum),
-          isAnswer && /* @__PURE__ */ import_react24.default.createElement("span", { className: "text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-400/30" }, "\uC815\uB2F5")
+          /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-base" }, circleNum),
+          isAnswer && /* @__PURE__ */ import_react23.default.createElement("span", { className: "text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-400/30" }, "\uC815\uB2F5")
         );
-      })) : /* @__PURE__ */ import_react24.default.createElement("div", { className: "space-y-2 mb-3" }, (isEditing ? draftOptions : result.options)?.map((opt, i) => {
+      })) : /* @__PURE__ */ import_react23.default.createElement("div", { className: "space-y-2 mb-3" }, (isEditing ? draftOptions : result.options)?.map((opt, i) => {
         const circleNum = String.fromCharCode(9312 + i);
         const isAnswer = showSolution && i === answerIndex;
-        return /* @__PURE__ */ import_react24.default.createElement(
+        return /* @__PURE__ */ import_react23.default.createElement(
           "div",
           {
             key: i,
             className: `flex items-start gap-3 p-3.5 rounded-xl border transition ${isAnswer ? "bg-emerald-950/35 border-emerald-400/50" : "bg-slate-950/45 border-slate-700/60"}`
           },
-          /* @__PURE__ */ import_react24.default.createElement(
+          /* @__PURE__ */ import_react23.default.createElement(
             "span",
             {
               className: `w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-xs font-extrabold mt-0.5 ${isAnswer ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-300"}`
             },
             circleNum
           ),
-          isEditing ? /* @__PURE__ */ import_react24.default.createElement(
+          isEditing ? /* @__PURE__ */ import_react23.default.createElement(
             "input",
             {
               type: "text",
@@ -14781,28 +14177,28 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
               },
               className: "flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white"
             }
-          ) : /* @__PURE__ */ import_react24.default.createElement(
+          ) : /* @__PURE__ */ import_react23.default.createElement(
             "span",
             {
               className: `leading-relaxed ${isAnswer ? "text-emerald-200 font-bold" : "text-slate-200"}`
             },
             stripLeadingChoicePrefix(opt) || opt,
-            isAnswer && /* @__PURE__ */ import_react24.default.createElement("span", { className: "ml-2 text-[11px] font-extrabold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-400/30" }, "\uC815\uB2F5")
+            isAnswer && /* @__PURE__ */ import_react23.default.createElement("span", { className: "ml-2 text-[11px] font-extrabold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-400/30" }, "\uC815\uB2F5")
           )
         );
       })),
-      showSolution && /* @__PURE__ */ import_react24.default.createElement("div", { className: "mt-4 space-y-3 pt-3 border-t border-slate-700/60" }, result.answer_detail && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-4 rounded-xl bg-emerald-950/25 border border-emerald-500/30" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1 text-emerald-300" }, "\uC815\uB2F5 \uB3C4\uCD9C \uD575\uC2EC \uB2E8\uC11C"), /* @__PURE__ */ import_react24.default.createElement("p", { className: "text-sm leading-relaxed text-emerald-50 m-0" }, result.answer_detail)), result.explanation && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-4 rounded-xl bg-amber-950/20 border border-amber-500/25" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1.5 text-amber-300" }, "\uC218\uB2A5\xB7\uD559\uD3C9 \uAE30\uC900 \uC0C1\uC138 \uD574\uC124"), /* @__PURE__ */ import_react24.default.createElement("p", { className: "text-sm leading-relaxed text-slate-200 m-0 whitespace-pre-wrap" }, result.explanation)), result.distractor_logic && /* @__PURE__ */ import_react24.default.createElement("div", { className: "p-4 rounded-xl bg-indigo-950/20 border border-indigo-500/25" }, /* @__PURE__ */ import_react24.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-2.5 text-indigo-300" }, "\uC120\uD0DD\uC9C0\uBCC4 \uC815\uC624\uB2F5 \uBC0F \uB9E4\uB825\uC801 \uC624\uB2F5(\uAD50\uB780\uC9C0) \uBD84\uC11D"), /* @__PURE__ */ import_react24.default.createElement("div", { className: "space-y-1.5" }, ["1", "2", "3", "4", "5"].map((key) => {
+      showSolution && /* @__PURE__ */ import_react23.default.createElement("div", { className: "mt-4 space-y-3 pt-3 border-t border-slate-700/60" }, result.answer_detail && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 rounded-xl bg-emerald-950/25 border border-emerald-500/30" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1 text-emerald-300" }, "\uC815\uB2F5 \uB3C4\uCD9C \uD575\uC2EC \uB2E8\uC11C"), /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-sm leading-relaxed text-emerald-50 m-0" }, result.answer_detail)), result.explanation && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 rounded-xl bg-amber-950/20 border border-amber-500/25" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-1.5 text-amber-300" }, "\uC218\uB2A5\xB7\uD559\uD3C9 \uAE30\uC900 \uC0C1\uC138 \uD574\uC124"), /* @__PURE__ */ import_react23.default.createElement("p", { className: "text-sm leading-relaxed text-slate-200 m-0 whitespace-pre-wrap" }, result.explanation)), result.distractor_logic && /* @__PURE__ */ import_react23.default.createElement("div", { className: "p-4 rounded-xl bg-indigo-950/20 border border-indigo-500/25" }, /* @__PURE__ */ import_react23.default.createElement("div", { className: "text-[11px] font-extrabold uppercase tracking-wider mb-2.5 text-indigo-300" }, "\uC120\uD0DD\uC9C0\uBCC4 \uC815\uC624\uB2F5 \uBC0F \uB9E4\uB825\uC801 \uC624\uB2F5(\uAD50\uB780\uC9C0) \uBD84\uC11D"), /* @__PURE__ */ import_react23.default.createElement("div", { className: "space-y-1.5" }, ["1", "2", "3", "4", "5"].map((key) => {
         const val = result.distractor_logic[key];
         if (!val) return null;
         const idx = Number(key) - 1;
         const isAns = idx === answerIndex;
-        return /* @__PURE__ */ import_react24.default.createElement(
+        return /* @__PURE__ */ import_react23.default.createElement(
           "div",
           {
             key,
             className: `p-2.5 rounded-lg text-xs sm:text-sm leading-relaxed ${isAns ? "bg-emerald-500/10 text-emerald-100 border border-emerald-500/25" : "bg-slate-900/60 text-slate-200"}`
           },
-          /* @__PURE__ */ import_react24.default.createElement("span", { className: "font-extrabold text-indigo-300 mr-2" }, String.fromCharCode(9311 + Number(key))),
+          /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-extrabold text-indigo-300 mr-2" }, String.fromCharCode(9311 + Number(key))),
           val
         );
       }))))
@@ -14810,7 +14206,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
   }
 
   // src/config/gradeBenchmarks.jsx
-  var import_react25 = __toESM(require_react(), 1);
+  var import_react24 = __toESM(require_react(), 1);
   var GRADE_BENCHMARKS = {
     1: {
       code: "G1",
@@ -14850,356 +14246,582 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     }
   };
 
-  // src/features/evalModal.jsx
+  // src/features/difficulty.jsx
   var import_react26 = __toESM(require_react(), 1);
-  var EVAL_SET_STORAGE_KEY = "csat_engine_eval_set_v56";
-  var EVAL_RUNS_STORAGE_KEY = "csat_engine_eval_runs_v56";
-  var EVAL_MAX_CASES = 30;
-  var EVAL_MAX_RUNS = 30;
-  var EVAL_TEMPLATE = {
-    \uC124\uBA85: "cases \uBC30\uC5F4\uC5D0 \uC815\uB2F5\uC744 \uC544\uB294 \uBB38\uD56D\uC744 \uB123\uC73C\uC138\uC694(\uAE30\uCD9C\xB7\uD559\uD3C9\xB7\uAD50\uC7AC \uB4F1). type\uC740 \uC544\uB798 \uC720\uD615 \uCF54\uB4DC \uC911 \uD558\uB098, answer\uB294 1~5 \uB610\uB294 \u2460~\u2464.",
-    \uC720\uD615\uCF54\uB4DC: STEM_PRESETS.map((p) => `${p.type}=${p.label}`).join(", "),
-    cases: [
-      {
-        name: "\uC608\uC2DC 1 (\uC9C1\uC811 \uB9CC\uB4E0 \uC5F0\uC2B5 \uBB38\uD56D)",
-        type: "topic",
-        question: "\uB2E4\uC74C \uAE00\uC758 \uC8FC\uC81C\uB85C \uAC00\uC7A5 \uC801\uC808\uD55C \uAC83\uC740?",
-        passage: "Many students believe that rereading a textbook is the best way to prepare for an exam. However, studies show that testing yourself is far more effective. When learners try to recall information without looking at their notes, they strengthen the memory paths they will need later. Rereading, by contrast, creates a feeling of familiarity that is easily mistaken for real understanding. Teachers can therefore help students most by giving frequent low-stakes quizzes rather than more review sheets.",
-        options: [
-          "why self-testing improves learning more than rereading",
-          "the history of textbooks in modern schools",
-          "the stress students feel before final exams",
-          "how teachers design review sheets",
-          "the role of familiarity in building friendships"
-        ],
-        answer: 1,
-        insertion_sentence: "",
-        summary_sentence: ""
-      }
-    ]
-  };
-  function parseEvalAnswer(v) {
-    if (typeof v === "number" && v >= 1 && v <= 5) return Math.round(v);
-    const s = String(v ?? "").trim();
-    const circle = CIRCLE_NUMS.indexOf(s.charAt(0));
-    if (circle !== -1) return circle + 1;
-    const n = parseInt(s, 10);
-    return n >= 1 && n <= 5 ? n : null;
-  }
-  function normalizeEvalCase(raw, i) {
-    if (!raw || typeof raw !== "object") return { error: `${i + 1}\uBC88: \uAC1D\uCCB4\uAC00 \uC544\uB2D9\uB2C8\uB2E4.` };
-    const type = String(raw.type || "").trim();
-    const preset = STEM_PRESETS.find((p) => p.type === type);
-    const options = Array.isArray(raw.options) ? raw.options.map((o) => stripLeadingChoicePrefix(String(o)) || String(o)) : [];
-    const answer = parseEvalAnswer(raw.answer);
-    const passage = String(raw.passage || raw.modified_passage || "").trim();
-    const ps = raw.passage_structure && typeof raw.passage_structure === "object" ? raw.passage_structure : null;
-    if (!preset) return { error: `${i + 1}\uBC88: \uC54C \uC218 \uC5C6\uB294 \uC720\uD615 \uCF54\uB4DC '${type}'` };
-    if (!passage && !ps) return { error: `${i + 1}\uBC88: \uC9C0\uBB38(passage)\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.` };
-    if (options.length !== 5) return { error: `${i + 1}\uBC88: \uC120\uD0DD\uC9C0\uAC00 5\uAC1C\uAC00 \uC544\uB2D9\uB2C8\uB2E4(${options.length}\uAC1C).` };
-    if (!answer) return { error: `${i + 1}\uBC88: \uC815\uB2F5(answer)\uC744 1~5 \uB610\uB294 \u2460~\u2464\uB85C \uC801\uC5B4 \uC8FC\uC138\uC694.` };
-    return {
-      case: {
-        id: `ev_${i}_${Math.abs(hashString(passage.slice(0, 200) + type))}`,
-        name: String(raw.name || `${i + 1}\uBC88 ${preset.label}`).slice(0, 80),
-        type,
-        question: String(raw.question || preset.value),
-        passage,
-        options,
-        answer,
-        insertion_sentence: String(raw.insertion_sentence || ""),
-        summary_sentence: String(raw.summary_sentence || ""),
-        passage_structure: ps
-      }
-    };
-  }
-  function hashString(s) {
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0;
-    return h;
-  }
-  function bankItemToEvalRaw(item) {
-    const r = item?.result || {};
-    return {
-      name: `[\uC740\uD589] ${(item?.typeLabel || item?.type || "").toString()} ${(r.question || "").slice(0, 24)}`,
-      type: item?.type,
-      question: r.question,
-      passage: r.modified_passage || item?.passage || "",
-      options: r.options,
-      answer: resolveAnswerIndex(r.options || [], r.answer) + 1,
-      insertion_sentence: r.insertion_sentence,
-      summary_sentence: r.summary_sentence,
-      passage_structure: r.passage_structure
-    };
-  }
-  function summarizeEvalRows(rows, withGen) {
-    const done = rows.filter((r) => r.solve);
-    const correct = done.filter((r) => r.solve.ok).length;
-    const conf = done.filter((r) => typeof r.solve.confidence === "number");
-    const gen = rows.filter((r) => r.gen);
-    const genErr = gen.filter((r) => !r.gen.ok).length;
-    const genSolved = gen.filter((r) => r.gen.ok && r.gen.selfMatch !== null);
-    const genMatch = genSolved.filter((r) => r.gen.selfMatch).length;
-    const secs = rows.filter((r) => r.ms).map((r) => r.ms / 1e3);
-    const pct = (a, b) => b ? Math.round(a / b * 1e3) / 10 : null;
-    return {
-      total: rows.length,
-      solved: done.length,
-      accuracy: pct(correct, done.length),
-      correct,
-      avgConfidence: conf.length ? Math.round(conf.reduce((s, r) => s + r.solve.confidence, 0) / conf.length) : null,
-      ambiguity: done.filter((r) => r.solve.ambiguous).length,
-      withGen,
-      genTotal: gen.length,
-      genErrorRate: withGen ? pct(genErr, gen.length) : null,
-      genSelfMatch: withGen ? pct(genMatch, genSolved.length) : null,
-      avgSec: secs.length ? Math.round(secs.reduce((a, b) => a + b, 0) / secs.length * 10) / 10 : null
-    };
-  }
-  function EvalModal({ isOpen, onClose, questionBank, requestBlindSolverAPI, requestSingleQuestionAPI, showToast }) {
-    const [cases, setCases] = (0, import_react26.useState)(() => {
-      const saved = safeLoadStorage(EVAL_SET_STORAGE_KEY, []);
-      return Array.isArray(saved) ? saved : [];
-    });
-    const [runs, setRuns] = (0, import_react26.useState)(() => {
-      const saved = safeLoadStorage(EVAL_RUNS_STORAGE_KEY, []);
-      return Array.isArray(saved) ? saved : [];
-    });
-    const [pasteText, setPasteText] = (0, import_react26.useState)("");
-    const [importErrors, setImportErrors] = (0, import_react26.useState)([]);
-    const [withGen, setWithGen] = (0, import_react26.useState)(false);
-    const [rows, setRows] = (0, import_react26.useState)([]);
-    const [running, setRunning] = (0, import_react26.useState)(false);
-    const [confirming, setConfirming] = (0, import_react26.useState)(false);
-    const [bankCount, setBankCount] = (0, import_react26.useState)(10);
-    const abortRef = (0, import_react26.useRef)(null);
-    (0, import_react26.useEffect)(() => {
-      safeSaveStorage(EVAL_SET_STORAGE_KEY, cases);
-    }, [cases]);
-    (0, import_react26.useEffect)(() => {
-      safeSaveStorage(EVAL_RUNS_STORAGE_KEY, runs);
-    }, [runs]);
-    (0, import_react26.useEffect)(() => () => abortRef.current?.abort(), []);
-    if (!isOpen) return null;
-    const callsPerCase = withGen ? 3 : 1;
-    const summary = rows.length ? summarizeEvalRows(rows, withGen) : null;
-    const importRawList = (list, mode) => {
-      const errs = [];
-      const ok = [];
-      list.forEach((raw, i) => {
-        const r = normalizeEvalCase(raw, i);
-        if (r.error) errs.push(r.error);
-        else ok.push(r.case);
-      });
-      setImportErrors(errs);
-      if (ok.length === 0) {
-        showToast("\uAC00\uC838\uC62C \uC218 \uC788\uB294 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. \uC544\uB798 \uC624\uB958\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
-        return;
-      }
-      setCases((prev) => {
-        const base = mode === "replace" ? [] : prev;
-        const ids = new Set(base.map((c) => c.id));
-        const merged = [...base, ...ok.filter((c) => !ids.has(c.id))];
-        if (merged.length > EVAL_MAX_CASES) showToast(`\uD3C9\uAC00 \uC138\uD2B8\uB294 \uCD5C\uB300 ${EVAL_MAX_CASES}\uBB38\uD56D\uAE4C\uC9C0 \uC800\uC7A5\uD569\uB2C8\uB2E4.`);
-        return merged.slice(0, EVAL_MAX_CASES);
-      });
-      setRows([]);
-      showToast(`\uD3C9\uAC00 \uBB38\uD56D ${ok.length}\uAC1C\uB97C \uBD88\uB7EC\uC654\uC2B5\uB2C8\uB2E4.${errs.length ? ` (${errs.length}\uAC1C \uC81C\uC678)` : ""}`);
-    };
-    const handleImportJson = (text) => {
-      const parsed = tryLooseJsonParse(text) ?? (() => {
-        try {
-          return JSON.parse(text);
-        } catch {
-          return null;
-        }
-      })();
-      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.cases) ? parsed.cases : null;
-      if (!list) {
-        setImportErrors(["JSON \uD615\uC2DD\uC774 \uC544\uB2C8\uAC70\uB098 cases \uBC30\uC5F4\uC774 \uC5C6\uC2B5\uB2C8\uB2E4. '\uC591\uC2DD \uB0B4\uB824\uBC1B\uAE30'\uB85C \uD615\uC2DD\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694."]);
-        return;
-      }
-      importRawList(list, "append");
-      setPasteText("");
-    };
-    const handleFile = async (file) => {
-      if (!file) return;
-      try {
-        handleImportJson(await file.text());
-      } catch {
-        showToast("\uD30C\uC77C\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
-      }
-    };
-    const handleFromBank = () => {
-      const usable = (questionBank || []).filter((it) => it?.result?.options?.length === 5 && it?.type);
-      if (usable.length === 0) {
-        showToast("\uBB38\uC81C \uC740\uD589\uC5D0 \uD3C9\uAC00\uC5D0 \uC4F8 \uC218 \uC788\uB294 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
-        return;
-      }
-      importRawList(usable.slice(0, Math.max(1, Math.min(EVAL_MAX_CASES, bankCount))).map(bankItemToEvalRaw), "append");
-    };
-    const runEval = async () => {
-      setConfirming(false);
-      const controller = new AbortController();
-      abortRef.current = controller;
-      const statsBefore = { ...AI_CALL_STATS };
-      const startedAt = Date.now();
-      const work = cases.map((c) => ({ id: c.id, name: c.name, type: c.type, answer: c.answer, status: "pending" }));
-      setRows(work);
-      setRunning(true);
-      const update = (i, patch) => {
-        work[i] = { ...work[i], ...patch };
-        setRows([...work]);
-      };
-      for (let i = 0; i < cases.length; i++) {
-        if (controller.signal.aborted) break;
-        const c = cases[i];
-        const t0 = Date.now();
-        update(i, { status: "running" });
-        try {
-          const draft = {
-            question: c.question,
-            modified_passage: c.passage,
-            options: c.options,
-            insertion_sentence: c.insertion_sentence,
-            summary_sentence: c.summary_sentence,
-            passage_structure: c.passage_structure
-          };
-          const sol = await requestBlindSolverAPI(c.type, c.passage, draft, controller.signal);
-          const picked = Number(sol?.selected_option_number) || null;
-          update(i, {
-            solve: {
-              picked,
-              ok: picked === c.answer,
-              confidence: Number.isFinite(Number(sol?.confidence_score)) ? Number(sol.confidence_score) : null,
-              ambiguous: !!sol?.has_ambiguity
+
+  // src/config/examDifficultyProfiles.jsx
+  var import_react25 = __toESM(require_react(), 1);
+  var EXAM_DIFFICULTY_PROFILES = {
+    mar: {
+      label: "3\uC6D4 \uBAA8\uC758\uACE0\uC0AC (2026 \uC804\uAD6D\uC5F0\uD569 \uC2E4\uCE21)",
+      source: "2026\uD559\uB144\uB3C4 3\uC6D4 \uACE01\xB7\uACE02\xB7\uACE03 \uC804\uAD6D\uC5F0\uD569\uD559\uB825\uD3C9\uAC00 \uC601\uC5B4 \uC601\uC5ED \uBB38\uC81C\uC9C0",
+      grades: {
+        "1": {
+          "core": {
+            "words": {
+              "p25": 136,
+              "med": 138.5,
+              "p75": 154.2,
+              "min": 108,
+              "max": 162
+            },
+            "avg_sent": {
+              "p25": 19.5,
+              "med": 20.6,
+              "p75": 22.6,
+              "min": 15.7,
+              "max": 32.4
+            },
+            "avg_wlen": {
+              "p25": 4.6,
+              "med": 4.8,
+              "p75": 5,
+              "min": 4.19,
+              "max": 6.56
+            },
+            "long9": {
+              "p25": 7.9,
+              "med": 10,
+              "p75": 11.8,
+              "min": 3.2,
+              "max": 27.8
+            },
+            "fk": {
+              "p25": 10,
+              "med": 11.2,
+              "p75": 12.6,
+              "min": 7.4,
+              "max": 18.4
             }
-          });
-          if (withGen && !controller.signal.aborted) {
-            const preset = STEM_PRESETS.find((p) => p.type === c.type);
-            try {
-              const gen = await requestSingleQuestionAPI(c.type, preset?.value || c.question, c.passage, controller.signal);
-              const issues = gen && gen.is_suitable !== false ? validateQuestionStructure(gen, c.type) : ["\uBD80\uC801\uD569 \uD310\uC815"];
-              let selfMatch = null;
-              if (issues.length === 0) {
-                const genSol = await requestBlindSolverAPI(c.type, c.passage, gen, controller.signal);
-                selfMatch = Number(genSol?.selected_option_number) === resolveAnswerIndex(gen.options, gen.answer) + 1;
-              }
-              update(i, { gen: { ok: issues.length === 0, issues, selfMatch } });
-            } catch (err) {
-              if (controller.signal.aborted) throw err;
-              update(i, { gen: { ok: false, issues: [err.message || "\uC0DD\uC131 \uC2E4\uD328"], selfMatch: null } });
+          },
+          "foot": {
+            "mean": 1.9,
+            "max": 3,
+            "zero_ratio": 0
+          },
+          "groups": {
+            "general": {
+              "words": 148,
+              "avg_sent": 23.7,
+              "avg_wlen": 4.6,
+              "long9": 8.4,
+              "fk": 11.3,
+              "n": 7
+            },
+            "grammar": {
+              "words": 161,
+              "avg_sent": 20.1,
+              "avg_wlen": 4.7,
+              "long9": 9.9,
+              "fk": 11.2,
+              "n": 1
+            },
+            "vocab": {
+              "words": 126,
+              "avg_sent": 21,
+              "avg_wlen": 5.3,
+              "long9": 14.3,
+              "fk": 13.4,
+              "n": 1
+            },
+            "blank": {
+              "words": 137.8,
+              "avg_sent": 19.5,
+              "avg_wlen": 5,
+              "long9": 12.6,
+              "fk": 11.6,
+              "n": 4
+            },
+            "order": {
+              "words": 140,
+              "avg_sent": 20.4,
+              "avg_wlen": 5,
+              "long9": 11.4,
+              "fk": 11.6,
+              "n": 2
+            },
+            "insert": {
+              "words": 137,
+              "avg_sent": 19.5,
+              "avg_wlen": 4.8,
+              "long9": 8.3,
+              "fk": 10.9,
+              "n": 2
+            },
+            "summary": {
+              "words": 136,
+              "avg_sent": 22.7,
+              "avg_wlen": 5.2,
+              "long9": 13.2,
+              "fk": 12.9,
+              "n": 1
+            },
+            "long_a": {
+              "words": 213,
+              "avg_sent": 23.7,
+              "avg_wlen": 4.7,
+              "long9": 8,
+              "fk": 11.7,
+              "n": 1
+            },
+            "long_b": {
+              "words": 303,
+              "avg_sent": 16.8,
+              "avg_wlen": 4.1,
+              "long9": 3.3,
+              "fk": 6.6,
+              "n": 1
+            },
+            "practical": {
+              "words": 101.8,
+              "avg_sent": 13.8,
+              "avg_wlen": 4.4,
+              "long9": 4.8,
+              "fk": 7.1,
+              "n": 4
             }
           }
-          update(i, { status: "done", ms: Date.now() - t0 });
-        } catch (err) {
-          if (controller.signal.aborted) {
-            update(i, { status: "cancelled" });
-            break;
-          }
-          update(i, { status: "error", error: err.message || "\uC624\uB958", ms: Date.now() - t0 });
-          if (/한도|권한|로그인|사용할 수 없습니다/.test(err.message || "")) {
-            showToast(`\uD3C9\uAC00\uB97C \uBA48\uCDC4\uC2B5\uB2C8\uB2E4: ${err.message}`);
-            break;
-          }
-        }
-      }
-      setRunning(false);
-      abortRef.current = null;
-      const s = summarizeEvalRows(work, withGen);
-      if (s.solved > 0) {
-        const run = {
-          at: Date.now(),
-          cases: cases.length,
-          tiers: { ...AI_STAGE_TIERS },
-          repairs: AI_CALL_STATS.repairs - statsBefore.repairs,
-          localFixes: AI_CALL_STATS.localFixes - statsBefore.localFixes,
-          calls: AI_CALL_STATS.calls - statsBefore.calls,
-          minutes: Math.round((Date.now() - startedAt) / 6e3) / 10,
-          ...s
-        };
-        setRuns((prev) => [run, ...prev].slice(0, EVAL_MAX_RUNS));
-        showToast(`\uD488\uC9C8 \uC810\uAC80 \uC644\uB8CC: \uC815\uB2F5 \uC77C\uCE58\uC728 ${s.accuracy}% (${s.correct}/${s.solved})`);
-      }
-    };
-    const exportCsv = () => {
-      const head = ["\uBC88\uD638", "\uC774\uB984", "\uC720\uD615", "\uC815\uB2F5", "AI \uD480\uC774", "\uC77C\uCE58", "\uD655\uC2E0\uB3C4", "\uBAA8\uD638\uC131", "\uC0DD\uC131 \uD615\uC2DD", "\uC0DD\uC131 \uBB38\uD56D \uC790\uAE30 \uC77C\uCE58", "\uC18C\uC694(\uCD08)", "\uC624\uB958"];
-      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const lines = rows.map(
-        (r, i) => [
-          i + 1,
-          r.name,
-          r.type,
-          r.answer,
-          r.solve?.picked ?? "",
-          r.solve ? r.solve.ok ? "O" : "X" : "",
-          r.solve?.confidence ?? "",
-          r.solve?.ambiguous ? "\uC788\uC74C" : "",
-          r.gen ? r.gen.ok ? "\uC815\uC0C1" : `\uC624\uB958: ${r.gen.issues.join(" / ")}` : "",
-          r.gen?.selfMatch === null || r.gen?.selfMatch === void 0 ? "" : r.gen.selfMatch ? "O" : "X",
-          r.ms ? (r.ms / 1e3).toFixed(1) : "",
-          r.error || ""
-        ].map(esc).join(",")
-      );
-      saveBlobFile(
-        new Blob(["\uFEFF" + [head.map(esc).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" }),
-        `CSAT_\uD488\uC9C8\uC810\uAC80_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.csv`,
-        "\uD488\uC9C8 \uC810\uAC80 \uACB0\uACFC(.csv)\uB97C \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4."
-      );
-    };
-    const fmtPct = (v) => v === null || v === void 0 ? "\u2013" : `${v}%`;
-    const statusText = { pending: "\uB300\uAE30", running: "\uC9C4\uD589 \uC911", done: "\uC644\uB8CC", error: "\uC624\uB958", cancelled: "\uCDE8\uC18C" };
-    return /* @__PURE__ */ import_react26.default.createElement("div", { className: "fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-3 sm:p-6", role: "dialog", "aria-modal": "true", "aria-label": "\uD488\uC9C8 \uC810\uAC80" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "w-full max-w-5xl rounded-2xl border border-slate-700 bg-slate-950 text-slate-200 shadow-2xl" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex items-center justify-between gap-2 border-b border-slate-800 px-5 py-4" }, /* @__PURE__ */ import_react26.default.createElement("div", null, /* @__PURE__ */ import_react26.default.createElement("h2", { className: "m-0 text-base font-black text-white" }, "\u{1F9EA} \uD488\uC9C8 \uC810\uAC80 (\uD68C\uADC0 \uD3C9\uAC00)"), /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0 mt-1 text-[11px] text-slate-400" }, "\uC815\uB2F5\uC744 \uC544\uB294 \uBB38\uD56D\uC73C\uB85C AI \uAC80\uC99D \uB2E8\uACC4\uC758 \uC815\uD655\uB3C4\uB97C \uC7BD\uB2C8\uB2E4. \uBAA8\uB378\xB7\uD504\uB86C\uD504\uD2B8\uB97C \uBC14\uAFBC \uB4A4 \uAC19\uC740 \uC138\uD2B8\uB85C \uB2E4\uC2DC \uB3CC\uB824 \uBE44\uAD50\uD558\uC138\uC694.")), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: onClose, disabled: running, className: "rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 disabled:opacity-40 cursor-pointer" }, "\uB2EB\uAE30")), /* @__PURE__ */ import_react26.default.createElement("div", { className: "grid gap-4 p-5 lg:grid-cols-[1fr_1.4fr]" }, /* @__PURE__ */ import_react26.default.createElement("section", { className: "space-y-3" }, /* @__PURE__ */ import_react26.default.createElement("h3", { className: "m-0 text-xs font-extrabold text-teal-300" }, "\u2460 \uD3C9\uAC00 \uC138\uD2B8 (", cases.length, "\uBB38\uD56D / \uCD5C\uB300 ", EVAL_MAX_CASES, ")"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ import_react26.default.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => saveBlobFile(
-          new Blob([JSON.stringify(EVAL_TEMPLATE, null, 2)], { type: "application/json;charset=utf-8" }),
-          "CSAT_\uD488\uC9C8\uC810\uAC80_\uC591\uC2DD.json",
-          "\uD3C9\uAC00 \uC138\uD2B8 \uC591\uC2DD(.json)\uC744 \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4. \uAE30\uCD9C \uBB38\uD56D\uC744 \uCC44\uC6CC \uBD88\uB7EC\uC624\uC138\uC694."
-        ),
-        className: "rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer"
-      },
-      "\u2B07\uFE0F \uC591\uC2DD \uB0B4\uB824\uBC1B\uAE30"
-    ), /* @__PURE__ */ import_react26.default.createElement("label", { className: "rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer" }, "\u{1F4C2} JSON \uD30C\uC77C \uBD88\uB7EC\uC624\uAE30", /* @__PURE__ */ import_react26.default.createElement("input", { type: "file", accept: ".json,application/json", className: "sr-only", onChange: (e) => handleFile(e.target.files?.[0]), disabled: running })), /* @__PURE__ */ import_react26.default.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          setCases([]);
-          setRows([]);
         },
-        disabled: running || cases.length === 0,
-        className: "rounded-lg px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 border border-rose-500/40 text-rose-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+        "2": {
+          "core": {
+            "words": {
+              "p25": 154.2,
+              "med": 164,
+              "p75": 168.8,
+              "min": 116,
+              "max": 182
+            },
+            "avg_sent": {
+              "p25": 20.1,
+              "med": 21.1,
+              "p75": 24.4,
+              "min": 16.9,
+              "max": 33.6
+            },
+            "avg_wlen": {
+              "p25": 4.8,
+              "med": 5,
+              "p75": 5.2,
+              "min": 4.48,
+              "max": 5.88
+            },
+            "long9": {
+              "p25": 9.2,
+              "med": 15.2,
+              "p75": 17.2,
+              "min": 7.9,
+              "max": 25.5
+            },
+            "fk": {
+              "p25": 11.3,
+              "med": 12.8,
+              "p75": 14.3,
+              "min": 9,
+              "max": 18.1
+            }
+          },
+          "foot": {
+            "mean": 1.2,
+            "max": 3,
+            "zero_ratio": 0.24
+          },
+          "groups": {
+            "general": {
+              "words": 154.3,
+              "avg_sent": 20.8,
+              "avg_wlen": 4.9,
+              "long9": 12,
+              "fk": 11.5,
+              "n": 7
+            },
+            "grammar": {
+              "words": 169,
+              "avg_sent": 21.1,
+              "avg_wlen": 4.8,
+              "long9": 10.1,
+              "fk": 11.5,
+              "n": 1
+            },
+            "vocab": {
+              "words": 164,
+              "avg_sent": 23.4,
+              "avg_wlen": 5.9,
+              "long9": 22,
+              "fk": 16.5,
+              "n": 1
+            },
+            "blank": {
+              "words": 167.8,
+              "avg_sent": 26.6,
+              "avg_wlen": 5.1,
+              "long9": 14,
+              "fk": 15,
+              "n": 4
+            },
+            "order": {
+              "words": 154,
+              "avg_sent": 20.5,
+              "avg_wlen": 5.2,
+              "long9": 16.3,
+              "fk": 13.3,
+              "n": 2
+            },
+            "insert": {
+              "words": 164,
+              "avg_sent": 21.9,
+              "avg_wlen": 5.1,
+              "long9": 16.5,
+              "fk": 12.8,
+              "n": 2
+            },
+            "summary": {
+              "words": 182,
+              "avg_sent": 20.2,
+              "avg_wlen": 5.6,
+              "long9": 21.4,
+              "fk": 14.5,
+              "n": 1
+            },
+            "long_a": {
+              "words": 239,
+              "avg_sent": 21.7,
+              "avg_wlen": 5.4,
+              "long9": 14.6,
+              "fk": 14.2,
+              "n": 1
+            },
+            "long_b": {
+              "words": 339,
+              "avg_sent": 12.1,
+              "avg_wlen": 4.5,
+              "long9": 3.5,
+              "fk": 6.5,
+              "n": 1
+            },
+            "practical": {
+              "words": 99.2,
+              "avg_sent": 11.5,
+              "avg_wlen": 4.7,
+              "long9": 9.8,
+              "fk": 7,
+              "n": 4
+            }
+          }
+        },
+        "3": {
+          "core": {
+            "words": {
+              "p25": 154.5,
+              "med": 178,
+              "p75": 190.2,
+              "min": 144,
+              "max": 204
+            },
+            "avg_sent": {
+              "p25": 19.9,
+              "med": 22.1,
+              "p75": 25.4,
+              "min": 16,
+              "max": 37
+            },
+            "avg_wlen": {
+              "p25": 4.7,
+              "med": 5,
+              "p75": 5.3,
+              "min": 4.19,
+              "max": 5.58
+            },
+            "long9": {
+              "p25": 11,
+              "med": 14.7,
+              "p75": 17.3,
+              "min": 4,
+              "max": 23.5
+            },
+            "fk": {
+              "p25": 10.9,
+              "med": 14.1,
+              "p75": 14.5,
+              "min": 9.3,
+              "max": 19.1
+            }
+          },
+          "foot": {
+            "mean": 1.4,
+            "max": 3,
+            "zero_ratio": 0.24
+          },
+          "groups": {
+            "general": {
+              "words": 166.9,
+              "avg_sent": 22.8,
+              "avg_wlen": 4.8,
+              "long9": 12.3,
+              "fk": 12.3,
+              "n": 7
+            },
+            "grammar": {
+              "words": 179,
+              "avg_sent": 22.4,
+              "avg_wlen": 5.5,
+              "long9": 23.5,
+              "fk": 14.5,
+              "n": 1
+            },
+            "vocab": {
+              "words": 183,
+              "avg_sent": 16.6,
+              "avg_wlen": 4.8,
+              "long9": 11.5,
+              "fk": 9.8,
+              "n": 1
+            },
+            "blank": {
+              "words": 162.8,
+              "avg_sent": 21,
+              "avg_wlen": 5.2,
+              "long9": 15.5,
+              "fk": 13.6,
+              "n": 4
+            },
+            "order": {
+              "words": 188.5,
+              "avg_sent": 23.9,
+              "avg_wlen": 4.6,
+              "long9": 9.3,
+              "fk": 12.5,
+              "n": 2
+            },
+            "insert": {
+              "words": 194.5,
+              "avg_sent": 31.2,
+              "avg_wlen": 5.1,
+              "long9": 15.8,
+              "fk": 16.5,
+              "n": 2
+            },
+            "summary": {
+              "words": 193,
+              "avg_sent": 27.6,
+              "avg_wlen": 5.6,
+              "long9": 18.7,
+              "fk": 17.1,
+              "n": 1
+            },
+            "long_a": {
+              "words": 256,
+              "avg_sent": 21.3,
+              "avg_wlen": 4.5,
+              "long9": 7.4,
+              "fk": 9.8,
+              "n": 1
+            },
+            "long_b": {
+              "words": 362,
+              "avg_sent": 16.5,
+              "avg_wlen": 4.5,
+              "long9": 4.1,
+              "fk": 8.1,
+              "n": 1
+            },
+            "practical": {
+              "words": 95.2,
+              "avg_sent": 12.1,
+              "avg_wlen": 4.7,
+              "long9": 8.7,
+              "fk": 7.5,
+              "n": 4
+            }
+          }
+        }
+      }
+    },
+    sep: null
+  };
+
+  // src/features/difficulty.jsx
+  var DIFFICULTY_SEASONS = {
+    off: { label: "\uAE30\uC874 \uAE30\uC900 (\uB09C\uC774\uB3C4 \uD504\uB85C\uD30C\uC77C \uB054)" },
+    mar: { label: "3\uC6D4 \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21" },
+    sep: { label: "9\uC6D4 \uBAA8\uC758\uACE0\uC0AC (PDF \uC785\uB825 \uD6C4 \uC0AC\uC6A9 \uAC00\uB2A5)" }
+  };
+  var DIFFICULTY_BANDS = {
+    easy: { label: "\uC26C\uC6C0", shift: "p25", hint: "\uD574\uB2F9 \uC2DC\uD5D8 \uC9C0\uBB38\uC758 \uD558\uC704 25% \uC218\uC900" },
+    mid: { label: "\uD45C\uC900", shift: "med", hint: "\uD574\uB2F9 \uC2DC\uD5D8 \uC9C0\uBB38\uC758 \uC911\uC559\uAC12 \uC218\uC900" },
+    hard: { label: "\uC5B4\uB835\uAC8C", shift: "p75", hint: "\uD574\uB2F9 \uC2DC\uD5D8 \uC9C0\uBB38\uC758 \uC0C1\uC704 25% \uC218\uC900" }
+  };
+  var DIFFICULTY_TYPE_GROUP = {
+    topic: "general",
+    title: "general",
+    main_point: "general",
+    claim: "general",
+    content_match: "general",
+    irrelevant: "general",
+    implication: "blank",
+    blank: "blank",
+    grammar: "grammar",
+    vocabulary: "vocab",
+    ordering: "order",
+    insertion: "insert",
+    summary: "summary",
+    purpose: "practical",
+    mood: "practical",
+    atmosphere: "practical",
+    custom: null
+  };
+  var DIFFICULTY_METRICS = [
+    { key: "words", label: "\uBD84\uB7C9(\uB2E8\uC5B4)", unit: "", digits: 0, minTol: 10 },
+    { key: "avg_sent", label: "\uBB38\uC7A5\uB2F9 \uB2E8\uC5B4", unit: "", digits: 1, minTol: 2.5 },
+    { key: "avg_wlen", label: "\uD3C9\uADE0 \uB2E8\uC5B4 \uAE38\uC774(\uC790)", unit: "", digits: 2, minTol: 0.15 },
+    { key: "long9", label: "9\uC790 \uC774\uC0C1 \uB2E8\uC5B4(%)", unit: "%", digits: 1, minTol: 3 },
+    { key: "fk", label: "FK \uD559\uB144 \uC9C0\uC218", unit: "", digits: 1, minTol: 1.5 }
+  ];
+  function countSyllables(word) {
+    const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+    if (!w) return 0;
+    let s = (w.match(/[aeiouy]+/g) || []).length;
+    if (w.endsWith("e") && s > 1) s -= 1;
+    return Math.max(1, s);
+  }
+  function measurePassage(rawText) {
+    const { bodyText, footnoteLines } = splitPassageAndFootnotes(rawText || "");
+    const body = bodyText.replace(/\[(?:BLANK|BLANK_A|BLANK_B)\]/g, "").replace(/[①②③④⑤]/g, "");
+    const words = body.match(/[A-Za-z][A-Za-z’'\-]*/g) || [];
+    const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => (s.match(/[A-Za-z]+/g) || []).length > 2);
+    const n = words.length;
+    const ns = Math.max(1, sentences.length);
+    const letters = words.map((w) => w.replace(/[^A-Za-z]/g, "").length);
+    const sy = words.reduce((a, w) => a + countSyllables(w), 0);
+    const footnotes = (footnoteLines.join(" ").match(/\*+\s*[A-Za-z][^:*]*:/g) || []).length;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    return {
+      words: n,
+      sentences: ns,
+      avg_sent: n ? r1(n / ns) : 0,
+      avg_wlen: n ? Math.round(letters.reduce((a, b) => a + b, 0) / n * 100) / 100 : 0,
+      long9: n ? r1(100 * letters.filter((l) => l >= 9).length / n) : 0,
+      fk: n ? r1(0.39 * (n / ns) + 11.8 * (sy / n) - 15.59) : 0,
+      footnotes
+    };
+  }
+  function getDifficultyProfile(season, grade) {
+    const exam = EXAM_DIFFICULTY_PROFILES[season];
+    if (!exam) return null;
+    return exam.grades[String(grade)] || null;
+  }
+  function resolveDifficultyTarget({ season, grade, band = "mid", type = null }) {
+    const profile = getDifficultyProfile(season, grade);
+    if (!profile) return null;
+    const bandKey = DIFFICULTY_BANDS[band] ? band : "mid";
+    const pick = DIFFICULTY_BANDS[bandKey].shift;
+    const group = type ? DIFFICULTY_TYPE_GROUP[type] : null;
+    const g = group ? profile.groups[group] : null;
+    const useGroup = g && g.n >= 2;
+    const metrics = {};
+    DIFFICULTY_METRICS.forEach((m) => {
+      const c = profile.core[m.key];
+      const half = Math.max(m.minTol, (c.p75 - c.p25) / 2);
+      let center = c[pick];
+      if (useGroup && m.key === "words") center += g.words - c.med;
+      metrics[m.key] = { center: Math.round(center * 100) / 100, lo: Math.round((center - half) * 100) / 100, hi: Math.round((center + half) * 100) / 100 };
+    });
+    const foot = profile.foot;
+    return {
+      season,
+      grade,
+      band: bandKey,
+      group: useGroup ? group : null,
+      metrics,
+      footnotes: { mean: foot.mean, max: foot.max },
+      sourceLabel: EXAM_DIFFICULTY_PROFILES[season].label
+    };
+  }
+  function compareToTarget(measured, target) {
+    if (!target || !measured || !measured.words) return [];
+    const rows = DIFFICULTY_METRICS.map((m) => {
+      const t = target.metrics[m.key];
+      const v = measured[m.key];
+      const status = v < t.lo ? "low" : v > t.hi ? "high" : "ok";
+      return { key: m.key, label: m.label, value: v, lo: t.lo, hi: t.hi, center: t.center, status };
+    });
+    const footStatus = measured.footnotes > target.footnotes.max ? "high" : "ok";
+    rows.push({ key: "footnotes", label: "\uD558\uB2E8 \uAC01\uC8FC(\uAC1C)", value: measured.footnotes, lo: 0, hi: target.footnotes.max, center: target.footnotes.mean, status: footStatus });
+    return rows;
+  }
+  function buildDifficultyDirective(target) {
+    if (!target) return "";
+    const m = target.metrics;
+    const f = (k, d = 0) => `${m[k].lo.toFixed(d)}~${m[k].hi.toFixed(d)}`;
+    return `<\uB09C\uC774\uB3C4 \uBAA9\uD45C \u2014 ${target.sourceLabel} \xB7 \uACE0${target.grade} \xB7 ${DIFFICULTY_BANDS[target.band].label}(${DIFFICULTY_BANDS[target.band].hint})>
+\uC544\uB798 \uC218\uCE58\uB294 \uC2E4\uC81C \uC2DC\uD5D8 \uBB38\uC81C\uC9C0\uC758 \uC9C0\uBB38\uC744 \uCE21\uC815\uD55C \uAC12\uC774\uBA70, \uBC18\uB4DC\uC2DC \uC774 \uBC94\uC704 \uC548\uC5D0 \uB4E4\uC5B4\uAC00\uB3C4\uB85D \uC791\uC131\uD558\uC2ED\uC2DC\uC624.
+- \uBD84\uB7C9: ${Math.round(m.words.lo)}~${Math.round(m.words.hi)}\uB2E8\uC5B4 (\uBAA9\uD45C ${Math.round(m.words.center)}\uB2E8\uC5B4)
+- \uBB38\uC7A5 \uAE38\uC774: \uBB38\uC7A5\uB2F9 \uD3C9\uADE0 ${f("avg_sent", 1)}\uB2E8\uC5B4 \u2014 \uC9E7\uC740 \uBB38\uC7A5\uACFC \uAE34 \uBB38\uC7A5\uC744 \uC11E\uB418 \uD3C9\uADE0\uC744 \uB9DE\uCD9C \uAC83
+- \uC5B4\uD718 \uBC00\uB3C4: 9\uC790 \uC774\uC0C1 \uB2E8\uC5B4 \uBE44\uC728 ${f("long9", 1)}%, \uD3C9\uADE0 \uB2E8\uC5B4 \uAE38\uC774 ${f("avg_wlen", 2)}\uC790
+- \uC885\uD569 \uB09C\uC774\uB3C4: Flesch-Kincaid \uD559\uB144 \uC9C0\uC218 ${f("fk", 1)}
+- \uD558\uB2E8 \uAC01\uC8FC(* \uB2E8\uC5B4: \uB73B): \uD3C9\uADE0 ${target.footnotes.mean}\uAC1C, \uCD5C\uB300 ${target.footnotes.max}\uAC1C (\uC774 \uD559\uB144 \uC2DC\uD5D8\uC758 \uC2E4\uC81C \uBE48\uB3C4)
+- \uC5B4\uD718\uB97C \uC5B4\uB835\uAC8C \uB9CC\uB4E4\uAE30 \uC704\uD574 \uBD84\uB7C9\uC744 \uB298\uB9AC\uC9C0 \uB9D0\uACE0, \uC704 \uBC94\uC704\uB97C \uBC97\uC5B4\uB098\uB294 \uC9C0\uD45C\uAC00 \uC5C6\uB3C4\uB85D \uADE0\uD615\uC744 \uB9DE\uCD9C \uAC83`;
+  }
+  function buildDifficultyFixPrompt(text, rows, target) {
+    const bad = rows.filter((r) => r.status !== "ok");
+    const lines = bad.map((r) => `- ${r.label}: \uD604\uC7AC ${r.value} \u2192 \uBAA9\uD45C ${r.lo}~${r.hi} (${r.status === "high" ? "\uC904\uC77C \uAC83" : "\uB298\uB9B4 \uAC83"})`).join("\n");
+    return `\uC544\uB798 \uC601\uC5B4 \uC9C0\uBB38\uC758 \uB17C\uC9C0\xB7\uB17C\uB9AC \uC804\uAC1C\xB7\uC18C\uC7AC\uB294 \uADF8\uB300\uB85C \uC720\uC9C0\uD558\uACE0, \uC5B4\uD718\uC640 \uBB38\uC7A5 \uAD6C\uC870\uB9CC \uC870\uC815\uD558\uC5EC \uB2E4\uC74C \uB09C\uC774\uB3C4 \uBAA9\uD45C\uC5D0 \uB9DE\uAC8C \uB2E4\uC2DC \uC4F0\uC2ED\uC2DC\uC624.
+
+${buildDifficultyDirective(target)}
+
+<\uC2E4\uCE21 \uACB0\uACFC \u2014 \uBC97\uC5B4\uB09C \uC9C0\uD45C>
+${lines}
+
+\uADDC\uCE59: \uD558\uB098\uC758 \uB2E8\uC77C \uBB38\uB2E8\uC73C\uB85C \uC791\uC131\uD558\uACE0, \uAC01\uC8FC\uAC00 \uC788\uB2E4\uBA74 \uBCF8\uBB38 \uB2E4\uC74C \uC904\uC5D0 "* word: \uD55C\uAD6D\uC5B4 \uB73B" \uD615\uC2DD\uC73C\uB85C\uB9CC \uD45C\uAE30\uD558\uC2ED\uC2DC\uC624. \uBD80\uAC00 \uC124\uBA85 \uC5C6\uC774 \uC9C0\uBB38(\uBC0F \uAC01\uC8FC \uC904)\uB9CC \uCD9C\uB825\uD558\uC2ED\uC2DC\uC624.
+
+[\uD604\uC7AC \uC9C0\uBB38]
+${text}`;
+  }
+  var DIFF_STATUS_CLS = {
+    ok: "text-emerald-300",
+    low: "text-sky-300",
+    high: "text-amber-300"
+  };
+  var DIFF_STATUS_LABEL = { ok: "\uC801\uD569", low: "\uB0AE\uC74C", high: "\uB192\uC74C" };
+  function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
+    const sel = "bg-slate-950 px-2 py-1.5 rounded-lg text-xs text-white border border-slate-700 outline-none";
+    return /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs text-slate-300", "data-testid": "difficulty-controls" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "font-bold text-blue-200" }, "\u{1F39A}\uFE0F \uB09C\uC774\uB3C4 \uAE30\uC900"), /* @__PURE__ */ import_react26.default.createElement(
+      "select",
+      {
+        "aria-label": "\uB09C\uC774\uB3C4 \uAE30\uC900 \uC2DC\uD5D8",
+        value: season,
+        onChange: (e) => onChange({ season: e.target.value }),
+        className: sel
       },
-      "\uBE44\uC6B0\uAE30"
-    )), /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex items-center gap-2 text-[11px]" }, /* @__PURE__ */ import_react26.default.createElement("label", { htmlFor: "eval-bank-count", className: "font-bold text-slate-300" }, "\uBB38\uC81C \uC740\uD589 \uCD5C\uADFC"), /* @__PURE__ */ import_react26.default.createElement(
+      Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => /* @__PURE__ */ import_react26.default.createElement("option", { key: k, value: k, disabled: k === "sep" && !sepAvailable }, v.label))
+    ), /* @__PURE__ */ import_react26.default.createElement(
+      "select",
+      {
+        "aria-label": "\uB09C\uC774\uB3C4 \uC218\uC900",
+        value: band,
+        onChange: (e) => onChange({ band: e.target.value }),
+        disabled: season === "off",
+        className: sel + " disabled:opacity-40"
+      },
+      Object.entries(DIFFICULTY_BANDS).map(([k, v]) => /* @__PURE__ */ import_react26.default.createElement("option", { key: k, value: k }, v.label))
+    ), /* @__PURE__ */ import_react26.default.createElement("label", { className: "flex items-center gap-1 cursor-pointer" }, /* @__PURE__ */ import_react26.default.createElement(
       "input",
       {
-        id: "eval-bank-count",
-        type: "number",
-        min: 1,
-        max: EVAL_MAX_CASES,
-        value: bankCount,
-        onChange: (e) => setBankCount(Number(e.target.value) || 1),
-        className: "w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white"
+        type: "checkbox",
+        checked: autoFix,
+        disabled: season === "off",
+        onChange: (e) => onChange({ autoFix: e.target.checked })
       }
-    ), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: handleFromBank, disabled: running, className: "rounded-lg px-2.5 py-1.5 font-bold bg-purple-500/20 text-purple-200 border border-purple-400/35 hover:bg-purple-500/30 disabled:opacity-40 cursor-pointer" }, "\uAC1C \uAC00\uC838\uC624\uAE30")), /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0 text-[10px] leading-relaxed text-slate-500" }, "\uBB38\uC81C \uC740\uD589 \uBB38\uD56D\uC740 AI\uAC00 \uB9CC\uB4E0 \uC815\uB2F5 \uAE30\uC900\uC774\uB77C '\uC790\uAE30 \uC77C\uCE58' \uC810\uAC80\uC785\uB2C8\uB2E4. \uC815\uD655\uB3C4\uB97C \uC81C\uB300\uB85C \uC7AC\uB824\uBA74 \uAE30\uCD9C\uCC98\uB7FC \uC815\uB2F5\uC774 \uD655\uC815\uB41C \uBB38\uD56D\uC744 \uC4F0\uC138\uC694."), /* @__PURE__ */ import_react26.default.createElement("label", { htmlFor: "eval-paste", className: "block text-[11px] font-bold text-slate-300" }, "JSON \uBD99\uC5EC\uB123\uAE30"), /* @__PURE__ */ import_react26.default.createElement(
-      "textarea",
-      {
-        id: "eval-paste",
-        value: pasteText,
-        onChange: (e) => setPasteText(e.target.value),
-        rows: 4,
-        placeholder: '{"cases":[{"type":"topic","passage":"...","options":["..."],"answer":3}]}',
-        className: "w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[11px] text-white"
-      }
-    ), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: () => handleImportJson(pasteText), disabled: running || !pasteText.trim(), className: "rounded-lg px-3 py-1.5 text-[11px] font-bold bg-teal-500/20 text-teal-200 border border-teal-400/40 hover:bg-teal-500/30 disabled:opacity-40 cursor-pointer" }, "\uBD99\uC5EC\uB123\uC740 JSON \uCD94\uAC00"), importErrors.length > 0 && /* @__PURE__ */ import_react26.default.createElement("ul", { className: "m-0 max-h-24 overflow-auto rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 pl-5 text-[10px] text-rose-200" }, importErrors.map((e, i) => /* @__PURE__ */ import_react26.default.createElement("li", { key: i }, e))), cases.length > 0 && /* @__PURE__ */ import_react26.default.createElement("ul", { className: "m-0 max-h-40 overflow-auto rounded-lg border border-slate-800 p-2 pl-5 text-[11px] text-slate-300" }, cases.map((c) => /* @__PURE__ */ import_react26.default.createElement("li", { key: c.id }, c.name, " \xB7 ", /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-slate-500" }, c.type, " \xB7 \uC815\uB2F5 ", CIRCLE_NUMS[c.answer - 1])))), /* @__PURE__ */ import_react26.default.createElement("h3", { className: "m-0 pt-2 text-xs font-extrabold text-teal-300" }, "\u2461 \uC2E4\uD589"), /* @__PURE__ */ import_react26.default.createElement("label", { className: "flex items-start gap-2 text-[11px] font-bold text-slate-300 cursor-pointer" }, /* @__PURE__ */ import_react26.default.createElement("input", { type: "checkbox", checked: withGen, onChange: (e) => setWithGen(e.target.checked), disabled: running, className: "mt-0.5" }), /* @__PURE__ */ import_react26.default.createElement("span", null, "\uC0DD\uC131 \uD615\uC2DD \uC810\uAC80\uB3C4 \uD568\uAED8 (\uAC19\uC740 \uC9C0\uBB38\xB7\uC720\uD615\uC73C\uB85C \uC0C8 \uBB38\uD56D \uC0DD\uC131 \u2192 \uAD6C\uC870 \uAC80\uC0AC \u2192 \uBE14\uB77C\uC778\uB4DC \uD480\uC774 \uC790\uAE30 \uC77C\uCE58)")), /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0 text-[11px] font-bold text-cyan-300" }, "\uC608\uC0C1 Claude \uD638\uCD9C: \uC57D ", cases.length * callsPerCase, "\uD68C (\uBB38\uD56D\uB2F9 ", callsPerCase, "\uD68C, \uD615\uC2DD \uC218\uB9AC \uC2DC \uCD94\uAC00) \xB7 \uBCF8\uC778 \uD55C\uB3C4\uC5D0\uC11C \uCC28\uAC10"), !running && !confirming && /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: () => setConfirming(true), disabled: cases.length === 0, className: "w-full rounded-xl py-2.5 text-xs font-black text-slate-950 bg-gradient-to-r from-cyan-400 to-teal-400 hover:brightness-105 disabled:opacity-40 cursor-pointer" }, "\u25B6 \uD488\uC9C8 \uC810\uAC80 \uC2DC\uC791"), confirming && /* @__PURE__ */ import_react26.default.createElement("div", { className: "space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-100" }, /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0" }, cases.length, "\uBB38\uD56D\uC744 \uC810\uAC80\uD569\uB2C8\uB2E4. Claude \uD638\uCD9C \uC57D ", cases.length * callsPerCase, "\uD68C\uAC00 \uC0AC\uC6A9\uB418\uACE0, \uBB38\uD56D\uB2F9 1~3\uBD84 \uAC78\uB9B4 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC9C4\uD589\uD560\uAE4C\uC694?"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: runEval, className: "rounded-lg px-3 py-1.5 font-black bg-amber-400 text-slate-950 cursor-pointer" }, "\uC2DC\uC791"), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: () => setConfirming(false), className: "rounded-lg px-3 py-1.5 font-bold bg-slate-800 cursor-pointer" }, "\uCDE8\uC18C"))), running && /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: () => abortRef.current?.abort(), className: "w-full rounded-xl py-2.5 text-xs font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 cursor-pointer" }, "\u25A0 \uC810\uAC80 \uC911\uC9C0")), /* @__PURE__ */ import_react26.default.createElement("section", { className: "space-y-3 min-w-0" }, /* @__PURE__ */ import_react26.default.createElement("h3", { className: "m-0 text-xs font-extrabold text-teal-300" }, "\u2462 \uACB0\uACFC"), summary && /* @__PURE__ */ import_react26.default.createElement("div", { className: "grid grid-cols-2 gap-2 sm:grid-cols-4" }, [
-      ["\uC815\uB2F5 \uC77C\uCE58\uC728", fmtPct(summary.accuracy), `${summary.correct}/${summary.solved}`],
-      ["\uD3C9\uADE0 \uD655\uC2E0\uB3C4", summary.avgConfidence === null ? "\u2013" : `${summary.avgConfidence}%`, `\uBAA8\uD638\uC131 \uBCF4\uACE0 ${summary.ambiguity}\uAC74`],
-      ["\uC0DD\uC131 \uD615\uC2DD \uC624\uB958\uC728", withGen ? fmtPct(summary.genErrorRate) : "\u2013", withGen ? `${summary.genTotal}\uBB38\uD56D \uC0DD\uC131` : "\uAEBC\uC9D0"],
-      ["\uC0DD\uC131 \uBB38\uD56D \uC790\uAE30 \uC77C\uCE58", withGen ? fmtPct(summary.genSelfMatch) : "\u2013", summary.avgSec === null ? "" : `\uD3C9\uADE0 ${summary.avgSec}\uCD08/\uBB38\uD56D`]
-    ].map(([k, v, sub]) => /* @__PURE__ */ import_react26.default.createElement("div", { key: k, className: "rounded-xl border border-slate-800 bg-slate-900 p-2.5" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-[10px] font-bold text-slate-400" }, k), /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-lg font-black text-white tabular-nums" }, v), /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-[10px] text-slate-500" }, sub)))), rows.length > 0 ? /* @__PURE__ */ import_react26.default.createElement("div", { className: "max-h-72 overflow-auto rounded-xl border border-slate-800" }, /* @__PURE__ */ import_react26.default.createElement("table", { className: "w-full border-collapse text-[11px]" }, /* @__PURE__ */ import_react26.default.createElement("thead", { className: "sticky top-0 bg-slate-900 text-slate-400" }, /* @__PURE__ */ import_react26.default.createElement("tr", null, ["#", "\uBB38\uD56D", "\uC815\uB2F5", "AI", "\uD655\uC2E0\uB3C4", "\uC0DD\uC131", "\uC0C1\uD0DC"].map((h) => /* @__PURE__ */ import_react26.default.createElement("th", { key: h, className: "px-2 py-1.5 text-left font-bold" }, h)))), /* @__PURE__ */ import_react26.default.createElement("tbody", null, rows.map((r, i) => /* @__PURE__ */ import_react26.default.createElement("tr", { key: r.id, className: "border-t border-slate-800" }, /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 text-slate-500" }, i + 1), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 max-w-[220px] truncate", title: r.name }, r.name), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, CIRCLE_NUMS[r.answer - 1]), /* @__PURE__ */ import_react26.default.createElement("td", { className: `px-2 py-1.5 font-black ${r.solve ? r.solve.ok ? "text-emerald-300" : "text-rose-300" : "text-slate-500"}` }, r.solve?.picked ? `${CIRCLE_NUMS[r.solve.picked - 1] || r.solve.picked} ${r.solve.ok ? "\u2713" : "\u2717"}` : "\u2013"), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 tabular-nums" }, r.solve?.confidence ?? "\u2013"), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5", title: r.gen?.issues?.join(" / ") || "" }, r.gen ? r.gen.ok ? r.gen.selfMatch ? "\uC815\uC0C1\xB7\uC77C\uCE58" : r.gen.selfMatch === false ? "\uC815\uC0C1\xB7\uBD88\uC77C\uCE58" : "\uC815\uC0C1" : "\uD615\uC2DD \uC624\uB958" : "\u2013"), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 text-slate-400", title: r.error || "" }, statusText[r.status] || r.status)))))) : /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0 rounded-xl border border-dashed border-slate-800 p-4 text-center text-[11px] text-slate-500" }, "\uD3C9\uAC00 \uC138\uD2B8\uB97C \uBD88\uB7EC\uC628 \uB4A4 \uC810\uAC80\uC744 \uC2DC\uC791\uD558\uC138\uC694."), rows.length > 0 && !running && /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", onClick: exportCsv, className: "rounded-lg px-3 py-1.5 text-[11px] font-bold bg-slate-800 border border-slate-700 hover:bg-slate-700 cursor-pointer" }, "\u2B07\uFE0F \uACB0\uACFC CSV \uC800\uC7A5"), /* @__PURE__ */ import_react26.default.createElement("h3", { className: "m-0 pt-2 text-xs font-extrabold text-teal-300" }, "\u2463 \uC774\uC804 \uC810\uAC80 \uAE30\uB85D (\uC774 \uBE0C\uB77C\uC6B0\uC800, \uCD5C\uADFC ", EVAL_MAX_RUNS, "\uD68C)"), runs.length === 0 ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "m-0 text-[11px] text-slate-500" }, "\uC544\uC9C1 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.") : /* @__PURE__ */ import_react26.default.createElement("div", { className: "max-h-56 overflow-auto rounded-xl border border-slate-800" }, /* @__PURE__ */ import_react26.default.createElement("table", { className: "w-full border-collapse text-[11px]" }, /* @__PURE__ */ import_react26.default.createElement("thead", { className: "sticky top-0 bg-slate-900 text-slate-400" }, /* @__PURE__ */ import_react26.default.createElement("tr", null, ["\uC77C\uC2DC", "\uBB38\uD56D", "\uC815\uB2F5 \uC77C\uCE58", "\uD615\uC2DD \uC624\uB958", "\uC790\uAE30 \uC77C\uCE58", "\uD615\uC2DD \uC218\uB9AC", "\uD638\uCD9C", "\uBAA8\uB378(\uCD08\uC548/\uD480\uC774)"].map((h) => /* @__PURE__ */ import_react26.default.createElement("th", { key: h, className: "px-2 py-1.5 text-left font-bold" }, h)))), /* @__PURE__ */ import_react26.default.createElement("tbody", null, runs.map((r) => /* @__PURE__ */ import_react26.default.createElement("tr", { key: r.at, className: "border-t border-slate-800" }, /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 whitespace-nowrap" }, new Date(r.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, r.solved, "/", r.cases), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 font-black text-white" }, fmtPct(r.accuracy)), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, r.withGen ? fmtPct(r.genErrorRate) : "\u2013"), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, r.withGen ? fmtPct(r.genSelfMatch) : "\u2013"), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, r.repairs), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5" }, r.calls), /* @__PURE__ */ import_react26.default.createElement("td", { className: "px-2 py-1.5 text-slate-400" }, r.tiers?.draft, "/", r.tiers?.solver))))))))));
+    ), "\uBC94\uC704 \uBC16\uC774\uBA74 1\uD68C \uC790\uB3D9 \uC7AC\uC791\uC131"));
+  }
+  function DifficultyReport({ text, season, grade, band, type }) {
+    const target = (0, import_react26.useMemo)(
+      () => season === "off" ? null : resolveDifficultyTarget({ season, grade, band, type }),
+      [season, grade, band, type]
+    );
+    const rows = (0, import_react26.useMemo)(() => target ? compareToTarget(measurePassage(text), target) : [], [text, target]);
+    if (!target || rows.length === 0) return null;
+    const outCount = rows.filter((r) => r.status !== "ok").length;
+    return /* @__PURE__ */ import_react26.default.createElement("div", { className: "mt-2 rounded-xl border border-slate-700 bg-slate-900/60 p-3", "data-testid": "difficulty-report" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex items-center justify-between text-xs mb-1.5" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "font-bold text-slate-200" }, "\u{1F4CF} \uC9C0\uBB38 \uB09C\uC774\uB3C4 \uC2E4\uCE21 \xB7 \uACE0", grade, " ", target.sourceLabel, " \xB7 ", DIFFICULTY_BANDS[target.band].label), /* @__PURE__ */ import_react26.default.createElement("span", { className: outCount === 0 ? "text-emerald-300 font-bold" : "text-amber-300 font-bold" }, outCount === 0 ? "\uBAA8\uB4E0 \uC9C0\uD45C \uC801\uD569" : `${outCount}\uAC1C \uC9C0\uD45C \uBC94\uC704 \uBC16`)), /* @__PURE__ */ import_react26.default.createElement("table", { className: "w-full text-xs" }, /* @__PURE__ */ import_react26.default.createElement("thead", null, /* @__PURE__ */ import_react26.default.createElement("tr", { className: "text-slate-400 text-left" }, /* @__PURE__ */ import_react26.default.createElement("th", { className: "py-0.5 font-semibold" }, "\uC9C0\uD45C"), /* @__PURE__ */ import_react26.default.createElement("th", { className: "py-0.5 font-semibold" }, "\uD604\uC7AC"), /* @__PURE__ */ import_react26.default.createElement("th", { className: "py-0.5 font-semibold" }, "\uBAA9\uD45C \uBC94\uC704"), /* @__PURE__ */ import_react26.default.createElement("th", { className: "py-0.5 font-semibold" }, "\uD310\uC815"))), /* @__PURE__ */ import_react26.default.createElement("tbody", null, rows.map((r) => /* @__PURE__ */ import_react26.default.createElement("tr", { key: r.key, className: "border-t border-slate-800" }, /* @__PURE__ */ import_react26.default.createElement("td", { className: "py-0.5 text-slate-300" }, r.label), /* @__PURE__ */ import_react26.default.createElement("td", { className: "py-0.5 text-white font-mono" }, r.value), /* @__PURE__ */ import_react26.default.createElement("td", { className: "py-0.5 text-slate-400 font-mono" }, r.key === "footnotes" ? `0~${r.hi}` : `${r.lo}~${r.hi}`), /* @__PURE__ */ import_react26.default.createElement("td", { className: `py-0.5 font-bold ${DIFF_STATUS_CLS[r.status]}` }, DIFF_STATUS_LABEL[r.status]))))));
   }
 
   // src/prompts/agentPrompts.jsx
@@ -15605,6 +15227,106 @@ ${draft.summary_sentence}
     return `- [${label}] ${targetSummary}`;
   }
 
+  // src/features/bankJson.jsx
+  var BANK_JSON_FORMAT = "csat-item-bank";
+  var BANK_JSON_VERSION = 1;
+  var BANK_JSON_MAX_BYTES = 30 * 1024 * 1024;
+  function buildBankJsonExport({ items = [], folders = [], scope = "all" } = {}) {
+    const usedFolders = [.../* @__PURE__ */ new Set([...folders, ...items.map((it) => it.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568")])];
+    return {
+      format: BANK_JSON_FORMAT,
+      version: BANK_JSON_VERSION,
+      exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      scope,
+      count: items.length,
+      folders: usedFolders,
+      items
+    };
+  }
+  function bankJsonFileName(scope = "all") {
+    const label = scope === "all" ? "\uC804\uCCB4" : toSafeFileName(String(scope)) || "\uD3F4\uB354";
+    return `CSAT_\uBB38\uD56D_${label}_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+  }
+  function normalizeImportedItem(raw, idx) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (!raw.result || typeof raw.result !== "object" || Array.isArray(raw.result)) return null;
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 120) : `q_import_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+    const folder = typeof raw.folder === "string" && raw.folder.trim() ? raw.folder.trim().slice(0, 30) : "\uAE30\uBCF8 \uBCF4\uAD00\uD568";
+    const tags = Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === "string").map((t) => t.slice(0, 30)).slice(0, 20) : [];
+    const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now();
+    return {
+      ...raw,
+      id,
+      folder,
+      tags,
+      createdAt,
+      passage: typeof raw.passage === "string" ? raw.passage : raw.result.modified_passage || ""
+    };
+  }
+  function parseBankJsonText(text) {
+    if (typeof text !== "string" || !text.trim()) return { error: "\uBE48 \uD30C\uC77C\uC785\uB2C8\uB2E4." };
+    if (text.length > BANK_JSON_MAX_BYTES) return { error: "\uD30C\uC77C\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4(30MB \uCD08\uACFC)." };
+    let data;
+    try {
+      data = JSON.parse(text.replace(/^\uFEFF/, ""));
+    } catch {
+      return { error: "JSON \uD615\uC2DD\uC774 \uC544\uB2D9\uB2C8\uB2E4. \uC774 \uC571\uC5D0\uC11C \uC800\uC7A5\uD55C .json \uD30C\uC77C\uC778\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694." };
+    }
+    let rawItems;
+    let rawFolders = [];
+    if (Array.isArray(data)) rawItems = data;
+    else if (data && typeof data === "object" && Array.isArray(data.items)) {
+      if (data.format && data.format !== BANK_JSON_FORMAT) return { error: "CSAT \uBB38\uD56D \uD30C\uC77C\uC774 \uC544\uB2D9\uB2C8\uB2E4." };
+      rawItems = data.items;
+      rawFolders = Array.isArray(data.folders) ? data.folders : [];
+    } else return { error: "\uBB38\uD56D \uBAA9\uB85D\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." };
+    const items = [];
+    let invalid = 0;
+    rawItems.forEach((raw, i) => {
+      const it = normalizeImportedItem(raw, i);
+      if (it) items.push(it);
+      else invalid += 1;
+    });
+    if (items.length === 0) return { error: invalid ? `\uBD88\uB7EC\uC62C \uC218 \uC788\uB294 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4(\uD615\uC2DD \uC624\uB958 ${invalid}\uAC74).` : "\uD30C\uC77C\uC5D0 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4." };
+    const folders = [
+      .../* @__PURE__ */ new Set([
+        ...rawFolders.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim().slice(0, 30)),
+        ...items.map((it) => it.folder)
+      ])
+    ];
+    return { items, folders, invalid };
+  }
+  function mergeBankItems(existing = [], incoming = [], max = Infinity) {
+    const seen = new Set(existing.map((x) => x.id));
+    const fresh = [];
+    let skipped = 0;
+    incoming.forEach((it) => {
+      if (seen.has(it.id)) skipped += 1;
+      else {
+        seen.add(it.id);
+        fresh.push(it);
+      }
+    });
+    const combined = [...fresh, ...existing].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const next = combined.slice(0, max);
+    return { next, added: fresh.length, skipped, overflow: Math.max(0, combined.length - next.length) };
+  }
+  function describeImportResult({ added, skipped, overflow }, invalid = 0) {
+    const parts = [`${added}\uBB38\uD56D\uC744 \uBD88\uB7EC\uC654\uC2B5\uB2C8\uB2E4`];
+    if (skipped) parts.push(`\uC774\uBBF8 \uC788\uB294 ${skipped}\uBB38\uD56D\uC740 \uAC74\uB108\uB700`);
+    if (invalid) parts.push(`\uD615\uC2DD \uC624\uB958 ${invalid}\uAC74 \uC81C\uC678`);
+    if (overflow) parts.push(`\uBCF4\uAD00 \uD55C\uB3C4\uB97C \uB118\uC740 \uC624\uB798\uB41C ${overflow}\uBB38\uD56D \uC81C\uC678`);
+    return parts.join(" \xB7 ") + ".";
+  }
+  function readTextFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("\uD30C\uC77C\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4."));
+      reader.readAsText(file);
+    });
+  }
+
   // src/App.jsx
   function App() {
     const initialDraft = (0, import_react30.useMemo)(() => safeLoadStorage(DRAFT_STORAGE_KEY, null), []);
@@ -15615,15 +15337,6 @@ ${draft.summary_sentence}
         agenticMode: true,
         targetGrade: 3,
         continuousColumnFlow: true
-      }),
-      []
-    );
-    const initialGasPrefs = (0, import_react30.useMemo)(
-      () => safeLoadStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-        autoSync: false,
-        spreadsheetName: "",
-        lastSyncedAt: "",
-        tabs: []
       }),
       []
     );
@@ -15681,17 +15394,16 @@ ${draft.summary_sentence}
     const [targetGrade, setTargetGrade] = (0, import_react30.useState)(
       initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
     );
+    const [diffSeason, setDiffSeason] = (0, import_react30.useState)(
+      DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+    );
+    const [diffBand, setDiffBand] = (0, import_react30.useState)(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
+    const [diffAutoFix, setDiffAutoFix] = (0, import_react30.useState)(initialPrefs.diffAutoFix !== void 0 ? Boolean(initialPrefs.diffAutoFix) : true);
     const [continuousColumnFlow, setContinuousColumnFlow] = (0, import_react30.useState)(
       initialPrefs.continuousColumnFlow !== void 0 ? Boolean(initialPrefs.continuousColumnFlow) : true
     );
-    const [gasWebhookUrl, setGasWebhookUrl] = (0, import_react30.useState)(() => loadGasWebhookUrl());
-    const [gasAutoSync, setGasAutoSync] = (0, import_react30.useState)(Boolean(initialGasPrefs.autoSync));
-    const [isSyncingSheets, setIsSyncingSheets] = (0, import_react30.useState)(false);
-    const [sheetSyncInfo, setSheetSyncInfo] = (0, import_react30.useState)({
-      spreadsheetName: initialGasPrefs.spreadsheetName || "",
-      lastSyncedAt: initialGasPrefs.lastSyncedAt || "",
-      tabs: initialGasPrefs.tabs || []
-    });
+    const bankJsonInputRef = (0, import_react30.useRef)(null);
+    const importedIdsRef = (0, import_react30.useRef)(/* @__PURE__ */ new Set());
     const [isOnline, setIsOnline] = (0, import_react30.useState)(
       typeof navigator !== "undefined" ? navigator.onLine : true
     );
@@ -15708,7 +15420,6 @@ ${draft.summary_sentence}
     const [cartIds, setCartIds] = (0, import_react30.useState)(() => safeLoadStorage(CART_STORAGE_KEY, []));
     const customApiKey = "";
     const [bankModalOpen, setBankModalOpen] = (0, import_react30.useState)(false);
-    const [evalModalOpen, setEvalModalOpen] = (0, import_react30.useState)(false);
     const [bankModalTab, setBankModalTab] = (0, import_react30.useState)("history");
     const [examTitle, setExamTitle] = (0, import_react30.useState)("2027\uD559\uB144\uB3C4 \uC218\uB2A5\xB7\uD559\uD3C9 \uB300\uBE44 \uC601\uC5B4 \uC2E4\uC804 \uBAA8\uC758\uACE0\uC0AC");
     const [includeSolutionInExam, setIncludeSolutionInExam] = (0, import_react30.useState)(false);
@@ -15729,17 +15440,12 @@ ${draft.summary_sentence}
         pipelineLevel,
         fieldTargetBand,
         targetGrade,
-        continuousColumnFlow
+        continuousColumnFlow,
+        diffSeason,
+        diffBand,
+        diffAutoFix
       });
-    }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow]);
-    (0, import_react30.useEffect)(() => {
-      safeSaveStorage(GAS_SYNC_PREF_STORAGE_KEY, {
-        autoSync: gasAutoSync,
-        spreadsheetName: sheetSyncInfo.spreadsheetName || "",
-        lastSyncedAt: sheetSyncInfo.lastSyncedAt || "",
-        tabs: sheetSyncInfo.tabs || []
-      });
-    }, [gasAutoSync, sheetSyncInfo]);
+    }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
     (0, import_react30.useEffect)(() => {
       safeSaveStorage(DRAFT_STORAGE_KEY, {
         generationMode,
@@ -15896,143 +15602,52 @@ ${draft.summary_sentence}
           result: parsedResult
         };
         setQuestionBank((prev) => [entry, ...prev].slice(0, BANK_MAX_ITEMS));
-        if (gasAutoSync && gasWebhookUrl && !validateGasWebhookUrl(gasWebhookUrl)) {
-          callGasWebhook(gasWebhookUrl, {
-            action: "push",
-            folders: [folderToSave],
-            items: [serializeItemForSheetSync(entry)]
-          }).then((res) => {
-            const nowStr = (/* @__PURE__ */ new Date()).toLocaleTimeString("ko-KR", { hour12: false });
-            setSheetSyncInfo((prev) => ({
-              ...prev,
-              spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-              lastSyncedAt: nowStr
-            }));
-          }).catch(() => {
-          });
-        }
         return newId;
       },
-      [targetGrade, activeFolder, activeTagsInput, gasAutoSync, gasWebhookUrl]
+      [targetGrade, activeFolder, activeTagsInput]
     );
-    const handleSaveGasUrl = (0, import_react30.useCallback)((nextUrl) => {
-      const clean = (nextUrl || "").trim();
-      setGasWebhookUrl(clean);
-      saveGasWebhookUrl(clean);
-    }, []);
-    const handlePingGoogleSheets = (0, import_react30.useCallback)(
-      async (overrideUrl = null) => {
-        const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-        const err = validateGasWebhookUrl(targetUrl);
-        if (err) {
-          showToast(err);
+    const handleExportBankJson = (0, import_react30.useCallback)(
+      (scope = "all") => {
+        const items = scope === "all" ? questionBank : questionBank.filter((it) => (it.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568") === scope);
+        if (items.length === 0) {
+          showToast(scope === "all" ? "\uC800\uC7A5\uD560 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4." : `'${scope}' \uD3F4\uB354\uC5D0 \uC800\uC7A5\uD560 \uBB38\uD56D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.`);
           return;
         }
-        setIsSyncingSheets(true);
-        try {
-          const res = await callGasWebhook(targetUrl, { action: "ping" });
-          const nowStr = (/* @__PURE__ */ new Date()).toLocaleString("ko-KR", { hour12: false });
-          setSheetSyncInfo({
-            spreadsheetName: res.spreadsheetName || "Google Spreadsheet",
-            lastSyncedAt: nowStr,
-            tabs: Array.isArray(res.tabs) ? res.tabs : []
-          });
-          showToast(
-            `\uAD6C\uAE00 \uC2DC\uD2B8 '${res.spreadsheetName || "\uC5F0\uB3D9 \uC2DC\uD2B8"}' \uC5F0\uACB0 \uC131\uACF5! (${res.tabs?.length || 0}\uAC1C \uD3F4\uB354 \uD0ED \uD655\uC778)`
-          );
-        } catch (e) {
-          showToast(`\uC2DC\uD2B8 \uC5F0\uACB0 \uC2E4\uD328: ${e.message}`);
-        } finally {
-          setIsSyncingSheets(false);
-        }
+        const payload = buildBankJsonExport({ items, folders: scope === "all" ? folders : [scope], scope });
+        saveBlobFile(
+          new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }),
+          bankJsonFileName(scope),
+          `${items.length}\uBB38\uD56D\uC744 JSON \uD30C\uC77C\uB85C \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4.`
+        );
       },
-      [gasWebhookUrl, showToast]
+      [questionBank, folders, showToast]
     );
-    const handlePushFolderToSheets = (0, import_react30.useCallback)(
-      async (targetFolder = "all", overrideUrl = null) => {
-        const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-        const err = validateGasWebhookUrl(targetUrl);
-        if (err) {
-          showToast(err);
-          return;
+    const handleImportBankJsonText = (0, import_react30.useCallback)(
+      (text) => {
+        const parsed = parseBankJsonText(text);
+        if (parsed.error) {
+          showToast(parsed.error);
+          return null;
         }
-        const targetFoldersList = targetFolder === "all" ? folders : [targetFolder];
-        const itemsToPush = targetFolder === "all" ? questionBank : questionBank.filter((it) => (it.folder || "\uAE30\uBCF8 \uBCF4\uAD00\uD568") === targetFolder);
-        setIsSyncingSheets(true);
-        try {
-          const res = await callGasWebhook(targetUrl, {
-            action: "push",
-            folders: targetFoldersList,
-            items: itemsToPush.map(serializeItemForSheetSync)
-          });
-          const pingRes = await callGasWebhook(targetUrl, { action: "ping" }).catch(() => null);
-          const nowStr = (/* @__PURE__ */ new Date()).toLocaleString("ko-KR", { hour12: false });
-          setSheetSyncInfo((prev) => ({
-            spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-            lastSyncedAt: nowStr,
-            tabs: pingRes?.tabs || prev.tabs
-          }));
-          showToast(
-            `\uAD6C\uAE00 \uC2DC\uD2B8 \uC804\uC1A1 \uC644\uB8CC! (\uC2E0\uADDC ${res.insertedCount || 0}\uAC74 \uCD94\uAC00 \xB7 \uAE30\uC874 ${res.updatedCount || 0}\uAC74 \uC5C5\uB370\uC774\uD2B8)`
-          );
-        } catch (e) {
-          showToast(`\uAD6C\uAE00 \uC2DC\uD2B8 \uB0B4\uBCF4\uB0B4\uAE30 \uC2E4\uD328: ${e.message}`);
-        } finally {
-          setIsSyncingSheets(false);
-        }
+        const res = mergeBankItems(questionBank, parsed.items, BANK_MAX_ITEMS);
+        importedIdsRef.current = new Set(parsed.items.map((it) => it.id));
+        setQuestionBank(res.next);
+        setFolders((prev) => [.../* @__PURE__ */ new Set([...prev, ...parsed.folders])]);
+        showToast(describeImportResult(res, parsed.invalid));
+        return res;
       },
-      [gasWebhookUrl, folders, questionBank, showToast]
+      [questionBank, showToast]
     );
-    const handlePullFolderFromSheets = (0, import_react30.useCallback)(
-      async (targetFolder = "all", overrideUrl = null) => {
-        const targetUrl = (overrideUrl !== null ? overrideUrl : gasWebhookUrl).trim();
-        const err = validateGasWebhookUrl(targetUrl);
-        if (err) {
-          showToast(err);
-          return;
-        }
-        setIsSyncingSheets(true);
+    const handleImportBankJsonFile = (0, import_react30.useCallback)(
+      async (file) => {
+        if (!file) return;
         try {
-          const res = await callGasWebhook(targetUrl, {
-            action: "pull",
-            targetFolder
-          });
-          const pulledFolders = Array.isArray(res.folders) ? res.folders : [];
-          if (pulledFolders.length > 0) {
-            setFolders((prev) => [.../* @__PURE__ */ new Set([...prev, ...pulledFolders])]);
-          }
-          const pulledRows = Array.isArray(res.rows) ? res.rows : [];
-          const reconstructed = pulledRows.map(reconstructItemFromSheetRow);
-          if (reconstructed.length > 0) {
-            setQuestionBank((prev) => {
-              const incomingMap = new Map(reconstructed.map((it) => [it.id, it]));
-              const updatedExisting = prev.map(
-                (oldIt) => incomingMap.has(oldIt.id) ? incomingMap.get(oldIt.id) : oldIt
-              );
-              const existingIdSet = new Set(prev.map((it) => it.id));
-              const brandNew = reconstructed.filter((it) => !existingIdSet.has(it.id));
-              return [...brandNew, ...updatedExisting].slice(0, BANK_MAX_ITEMS);
-            });
-          }
-          const nowStr = (/* @__PURE__ */ new Date()).toLocaleString("ko-KR", { hour12: false });
-          setSheetSyncInfo((prev) => ({
-            spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-            lastSyncedAt: nowStr,
-            tabs: pulledFolders.map((fname) => ({
-              name: fname,
-              count: reconstructed.filter((it) => it.folder === fname).length
-            }))
-          }));
-          showToast(
-            `\uAD6C\uAE00 \uC2DC\uD2B8 \uB3D9\uAE30\uD654 \uC644\uB8CC! \uD3F4\uB354 \uD0ED ${pulledFolders.length}\uAC1C \xB7 \uBB38\uD56D ${reconstructed.length}\uAC74\uC744 \uBD88\uB7EC\uC654\uC2B5\uB2C8\uB2E4.`
-          );
+          handleImportBankJsonText(await readTextFile(file));
         } catch (e) {
-          showToast(`\uAD6C\uAE00 \uC2DC\uD2B8 \uBD88\uB7EC\uC624\uAE30 \uC2E4\uD328: ${e.message}`);
-        } finally {
-          setIsSyncingSheets(false);
+          showToast(e.message || "\uD30C\uC77C\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
         }
       },
-      [gasWebhookUrl, showToast]
+      [handleImportBankJsonText, showToast]
     );
     const handleCreateFolder = (0, import_react30.useCallback)(
       (rawName) => {
@@ -16100,7 +15715,9 @@ ${draft.summary_sentence}
       const prevIds = seenBankIdsRef.current;
       seenBankIdsRef.current = new Set(questionBank.map((it) => it.id));
       if (!prevIds) return;
-      const added = questionBank.filter((it) => !prevIds.has(it.id));
+      const imported = importedIdsRef.current;
+      importedIdsRef.current = /* @__PURE__ */ new Set();
+      const added = questionBank.filter((it) => !prevIds.has(it.id) && !imported.has(it.id));
       if (added.length === 0 || added.length > 5) return;
       const hits = [];
       added.forEach(
@@ -17064,6 +16681,35 @@ ${perPassageFootprints.join("\n")}
       setStatus("idle");
       showToast("\uC9C4\uD589 \uC911\uC778 AI \uC694\uCCAD\uC744 \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4.");
     };
+    const difficultyType = generationMode === "single" ? currentType : null;
+    const difficultyTarget = (0, import_react30.useMemo)(
+      () => diffSeason === "off" ? null : resolveDifficultyTarget({ season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType }),
+      [diffSeason, targetGrade, diffBand, difficultyType]
+    );
+    const runDifficultyCheck = async (text, target) => {
+      if (!target) return { text, rows: [], fixed: false };
+      const rows = compareToTarget(measurePassage(text), target);
+      const critical = rows.filter((r) => r.status !== "ok" && ["words", "avg_sent", "fk"].includes(r.key));
+      if (!diffAutoFix || critical.length === 0) return { text, rows, fixed: false };
+      const fixedRaw = await callAiWithResilience({
+        modelTier: AI_STAGE_TIERS.passage,
+        stage: "passage",
+        payload: {
+          contents: [{ parts: [{ text: buildDifficultyFixPrompt(text, rows, target) }] }],
+          generationConfig: { temperature: 0.3 }
+        },
+        customApiKey
+      });
+      const fixedText = collapseToSingleParagraph(fixedRaw.trim());
+      const rows2 = compareToTarget(measurePassage(fixedText), target);
+      const bad = (r) => r.filter((x) => x.status !== "ok").length;
+      return bad(rows2) <= bad(rows) ? { text: fixedText, rows: rows2, fixed: true } : { text, rows, fixed: false };
+    };
+    const difficultyToast = (check) => {
+      if (!check.rows.length) return "";
+      const ok = check.rows.filter((r) => r.status === "ok").length;
+      return ` \uB09C\uC774\uB3C4 \uC2E4\uCE21 ${ok}/${check.rows.length}\uAC1C \uC9C0\uD45C \uC801\uD569${check.fixed ? " (1\uD68C \uC790\uB3D9 \uC7AC\uC791\uC131 \uBC18\uC601)" : ""}.`;
+    };
     const handleGeneratePassage = async () => {
       if (!topicKeyword.trim()) {
         setErrorMsg("\uC0DD\uC131\uD560 \uC9C0\uBB38\uC758 \uC911\uC2EC \uC18C\uC7AC\uB098 \uD0A4\uC6CC\uB4DC\uB97C \uC785\uB825\uD574 \uC8FC\uC138\uC694.");
@@ -17075,7 +16721,7 @@ ${perPassageFootprints.join("\n")}
         const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
         const isPractical = generationMode === "single" && (currentType === "purpose" || currentType === "mood");
         const isSummary = generationMode === "single" && currentType === "summary";
-        const targetLenStr = isPractical ? `${bench.wordRange.practical}\uB2E8\uC5B4` : isSummary ? `${bench.wordRange.summary}\uB2E8\uC5B4` : `${bench.wordRange.idealMin}~${bench.wordRange.idealMax}\uB2E8\uC5B4`;
+        const targetLenStr = difficultyTarget ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}\uB2E8\uC5B4` : isPractical ? `${bench.wordRange.practical}\uB2E8\uC5B4` : isSummary ? `${bench.wordRange.summary}\uB2E8\uC5B4` : `${bench.wordRange.idealMin}~${bench.wordRange.idealMax}\uB2E8\uC5B4`;
         const prompt = `\uB2F9\uC2E0\uC740 ${bench.examRef} \uC601\uC5B4 \uC9C0\uBB38 \uCD9C\uC81C\uC704\uC6D0\uC785\uB2C8\uB2E4.
 \uC911\uC2EC \uC18C\uC7AC: "${sanitizeInputText(topicKeyword, 150)}"
 
@@ -17085,7 +16731,10 @@ ${perPassageFootprints.join("\n")}
 3. \uC18C\uC7AC\xB7\uB2F4\uD654 \uC804\uAC1C: ${bench.syntaxAndThemes} (\uBA85\uC2DC\uC801 \uC751\uC9D1 \uC7A5\uCE58\uC778 \uC9C0\uC2DC\uC0AC\xB7\uB300\uBA85\uC0AC\xB7\uC5F0\uACB0\uC5B4\uB97C \uC790\uC5F0\uC2A4\uB7FD\uAC8C \uD3EC\uD568\uD558\uC5EC \uBCC0\uD615 \uCD9C\uC81C\uAC00 \uC6A9\uC774\uD558\uB3C4\uB85D \uC124\uACC4)
 4. \uC5B4\uD718 \uC218\uC900 \uBC0F \uAC01\uC8FC(* \uB2E8\uC5B4: \uB73B) \uADDC\uCE59: ${bench.vocabPolicy}
    - \uAC01\uC8FC\uAC00 \uD544\uC694\uD55C \uB2E8\uC5B4\uAC00 \uC788\uC744 \uACBD\uC6B0 \uBCF8\uBB38 \uBC14\uB85C \uB2E4\uC74C \uC904\uC5D0 "* word1: \uD55C\uAD6D\uC5B4 \uB73B ** word2: \uD55C\uAD6D\uC5B4 \uB73B" \uD615\uC2DD\uC73C\uB85C\uB9CC \uD45C\uAE30\uD558\uC2ED\uC2DC\uC624.
-5. \uB9C8\uD06C\uB2E4\uC6B4 \uC81C\uBAA9\uC774\uB098 \uBD80\uC5F0 \uC124\uBA85 \uC5C6\uC774 \uC624\uC9C1 \uC601\uC5B4 \uC9C0\uBB38(\uBC0F \uD544\uC694\uD55C \uACBD\uC6B0 \uD558\uB2E8 * \uAC01\uC8FC \uC904)\uB9CC \uCD9C\uB825\uD558\uC2ED\uC2DC\uC624.`;
+5. \uB9C8\uD06C\uB2E4\uC6B4 \uC81C\uBAA9\uC774\uB098 \uBD80\uC5F0 \uC124\uBA85 \uC5C6\uC774 \uC624\uC9C1 \uC601\uC5B4 \uC9C0\uBB38(\uBC0F \uD544\uC694\uD55C \uACBD\uC6B0 \uD558\uB2E8 * \uAC01\uC8FC \uC904)\uB9CC \uCD9C\uB825\uD558\uC2ED\uC2DC\uC624.${difficultyTarget ? `
+
+${buildDifficultyDirective(difficultyTarget)}
+(\uC704 \uB09C\uC774\uB3C4 \uC218\uCE58\uAC00 \uC55E\uC758 \uC77C\uBC18 \uADDC\uACA9\uACFC \uB2E4\uB974\uBA74 \uC218\uCE58\uB97C \uC6B0\uC120\uD569\uB2C8\uB2E4.)` : ""}`;
         const rawText = await callAiWithResilience({
           modelTier: AI_STAGE_TIERS.passage,
           stage: "passage",
@@ -17095,10 +16744,11 @@ ${perPassageFootprints.join("\n")}
           },
           customApiKey
         });
-        setPassage(collapseToSingleParagraph(rawText.trim()));
+        const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+        setPassage(check.text);
         setShowTopicInput(false);
         setTopicKeyword("");
-        showToast(`${bench.label} \uC2E4\uC81C \uAE30\uCD9C \uADDC\uACA9(${targetLenStr}, \uB2E8\uC77C \uBB38\uB2E8) \uC601\uC5B4 \uC9C0\uBB38\uC774 \uC0DD\uC131\uB418\uC5C8\uC2B5\uB2C8\uB2E4.`);
+        showToast(`${bench.label} \uC2E4\uC81C \uAE30\uCD9C \uADDC\uACA9(${targetLenStr}, \uB2E8\uC77C \uBB38\uB2E8) \uC601\uC5B4 \uC9C0\uBB38\uC774 \uC0DD\uC131\uB418\uC5C8\uC2B5\uB2C8\uB2E4.${difficultyToast(check)}`);
       } catch (err) {
         setErrorMsg("\uC9C0\uBB38 \uC0DD\uC131 \uC2E4\uD328: " + err.message);
       } finally {
@@ -17118,11 +16768,14 @@ ${perPassageFootprints.join("\n")}
         const prompt = `\uC544\uB798 \uC601\uC5B4 \uC9C0\uBB38\uC758 \uD575\uC2EC \uB17C\uC9C0\uC640 \uBB38\uC7A5 \uAC04 \uB17C\uB9AC \uACB0\uC18D \uAD6C\uC870\uB294 \uADF8\uB300\uB85C \uC720\uC9C0\uD558\uB418, [${bench.examRef} (${bench.label} / ${bench.cefr})] \uC2E4\uC81C \uAE30\uCD9C \uC218\uC900\uC5D0 \uC644\uBCBD\uD788 \uBD80\uD569\uD558\uB3C4\uB85D \uC7AC\uC791\uC131(Paraphrase & Level-Calibrate)\uD558\uB77C.
 
 <\uD559\uB144\uBCC4 \uC2E4\uCE21 \uBCC0\uD658 \uADDC\uACA9>
-1. \uBAA9\uD45C \uBCF8\uBB38 \uBD84\uB7C9 \uBC0F \uB2E8\uC77C \uBB38\uB2E8 \uC6D0\uCE59: ${bench.wordRange.idealMin}~${bench.wordRange.idealMax}\uB2E8\uC5B4, \uC911\uAC04 \uC904\uBC14\uAFC8 \uC5C6\uB294 '\uD558\uB098\uC758 \uB2E8\uC77C \uBB38\uB2E8(Single Paragraph)'\uC73C\uB85C \uC791\uC131
+1. \uBAA9\uD45C \uBCF8\uBB38 \uBD84\uB7C9 \uBC0F \uB2E8\uC77C \uBB38\uB2E8 \uC6D0\uCE59: ${difficultyTarget ? `${Math.round(difficultyTarget.metrics.words.lo)}~${Math.round(difficultyTarget.metrics.words.hi)}` : `${bench.wordRange.idealMin}~${bench.wordRange.idealMax}`}\uB2E8\uC5B4, \uC911\uAC04 \uC904\uBC14\uAFC8 \uC5C6\uB294 '\uD558\uB098\uC758 \uB2E8\uC77C \uBB38\uB2E8(Single Paragraph)'\uC73C\uB85C \uC791\uC131
 2. \uBAA9\uD45C \uD1B5\uC0AC\xB7\uAD6C\uBB38 \uBCF5\uC7A1\uB3C4: ${bench.sentenceWords}
 3. \uC5B4\uD718 \uCC9C\uC7A5 \uBC0F \uD558\uB2E8 \uAC01\uC8FC(* \uB2E8\uC5B4: \uB73B) \uADDC\uCE59: ${bench.vocabPolicy}
    - \uD574\uB2F9 \uD559\uB144 \uAD50\uC721\uACFC\uC815 \uC5B4\uD718 \uC218\uC900\uC744 \uB118\uB294 \uB2E8\uC5B4\uAC00 \uC4F0\uC600\uB2E4\uBA74 \uBCF8\uBB38 \uB9C8\uC9C0\uB9C9 \uC904\uC5D0 "* word: \uD55C\uAD6D\uC5B4 \uB73B" \uAC01\uC8FC\uB97C \uC2E4\uC81C \uBAA8\uC758\uACE0\uC0AC/\uC218\uB2A5 \uC2DC\uD5D8\uC9C0 \uD615\uC2DD\uC73C\uB85C \uCCA8\uBD80\uD558\uB77C.
-4. \uBD80\uAC00 \uC124\uBA85 \uC5C6\uC774 \uC7AC\uC791\uC131\uB41C \uC601\uC5B4 \uBCF8\uBB38(\uBC0F \uD544\uC694\uD55C \uACBD\uC6B0 \uD558\uB2E8 * \uAC01\uC8FC \uC904)\uB9CC \uCD9C\uB825\uD558\uB77C.
+4. \uBD80\uAC00 \uC124\uBA85 \uC5C6\uC774 \uC7AC\uC791\uC131\uB41C \uC601\uC5B4 \uBCF8\uBB38(\uBC0F \uD544\uC694\uD55C \uACBD\uC6B0 \uD558\uB2E8 * \uAC01\uC8FC \uC904)\uB9CC \uCD9C\uB825\uD558\uB77C.${difficultyTarget ? `
+
+${buildDifficultyDirective(difficultyTarget)}
+(\uC704 \uB09C\uC774\uB3C4 \uC218\uCE58\uAC00 \uC55E\uC758 \uC77C\uBC18 \uADDC\uACA9\uACFC \uB2E4\uB974\uBA74 \uC218\uCE58\uB97C \uC6B0\uC120\uD55C\uB2E4.)` : ""}
 
 [\uC6D0\uBCF8 \uC9C0\uBB38]
 ${sanitizeInputText(passage, 8e3)}`;
@@ -17135,8 +16788,9 @@ ${sanitizeInputText(passage, 8e3)}`;
           },
           customApiKey
         });
-        setPassage(collapseToSingleParagraph(rawText.trim()));
-        showToast(`${bench.label}(${bench.examRef} \uAE30\uC900, \uB2E8\uC77C \uBB38\uB2E8)\uC73C\uB85C \uC9C0\uBB38\uC774 \uC7AC\uC870\uC815\uB418\uC5C8\uC2B5\uB2C8\uB2E4.`);
+        const check = await runDifficultyCheck(collapseToSingleParagraph(rawText.trim()), difficultyTarget);
+        setPassage(check.text);
+        showToast(`${bench.label}(${bench.examRef} \uAE30\uC900, \uB2E8\uC77C \uBB38\uB2E8)\uC73C\uB85C \uC9C0\uBB38\uC774 \uC7AC\uC870\uC815\uB418\uC5C8\uC2B5\uB2C8\uB2E4.${difficultyToast(check)}`);
       } catch (e) {
         setErrorMsg("\uB09C\uC774\uB3C4 \uBCC0\uD658 \uC2E4\uD328: " + e.message);
       } finally {
@@ -17610,16 +17264,6 @@ ${otherFootprints.join("\n")}`
         " ",
         toastMsg
       ), /* @__PURE__ */ import_react30.default.createElement(
-        EvalModal,
-        {
-          isOpen: evalModalOpen,
-          onClose: () => setEvalModalOpen(false),
-          questionBank,
-          requestBlindSolverAPI,
-          requestSingleQuestionAPI,
-          showToast
-        }
-      ), /* @__PURE__ */ import_react30.default.createElement(
         QuestionBankModal,
         {
           isOpen: bankModalOpen,
@@ -17639,15 +17283,8 @@ ${otherFootprints.join("\n")}`
           onToggleIncludeSolution: () => setIncludeSolutionInExam((v) => !v),
           continuousColumnFlow,
           onToggleContinuousColumnFlow: () => setContinuousColumnFlow((v) => !v),
-          gasWebhookUrl,
-          onSaveGasWebhookUrl: handleSaveGasUrl,
-          gasAutoSync,
-          onToggleGasAutoSync: () => setGasAutoSync((v) => !v),
-          isSyncingSheets,
-          sheetSyncInfo,
-          onPingGoogleSheets: handlePingGoogleSheets,
-          onPushFolderToSheets: handlePushFolderToSheets,
-          onPullFolderFromSheets: handlePullFolderFromSheets,
+          onExportBankJson: handleExportBankJson,
+          onImportBankJsonFile: handleImportBankJsonFile,
           onToggleCart: handleToggleCart,
           onMoveCartItem: (idx, dir) => {
             setCartIds((prev) => {
@@ -17671,15 +17308,6 @@ ${otherFootprints.join("\n")}`
             setQuestionBank([]);
             setCartIds([]);
             showToast("\uBCF4\uAD00\uD568\uC774 \uCD08\uAE30\uD654\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
-          },
-          onImportBankJson: (imported) => {
-            const existingIds = new Set(questionBank.map((x) => x.id));
-            const validNew = imported.filter((x) => x && x.id && x.result && !existingIds.has(x.id));
-            const overflow = Math.max(0, validNew.length + questionBank.length - BANK_MAX_ITEMS);
-            setQuestionBank((prev) => [...validNew, ...prev].slice(0, BANK_MAX_ITEMS));
-            showToast(
-              overflow > 0 ? `${validNew.length}\uAC1C \uBCD1\uD569 \xB7 \uBCF4\uAD00 \uD55C\uB3C4(${BANK_MAX_ITEMS})\uB97C \uB118\uC740 \uC624\uB798\uB41C ${overflow}\uBB38\uD56D\uC740 \uC81C\uC678\uB418\uC5C8\uC2B5\uB2C8\uB2E4.` : `${validNew.length}\uAC1C\uC758 \uBB38\uD56D\uC744 \uBCF4\uAD00\uD568\uC5D0 \uBCD1\uD569\uD588\uC2B5\uB2C8\uB2E4.`
-            );
           },
           onBatchUpdateBankItems: handleBatchUpdateBankItems,
           onLoadItemToEditor: (item) => {
@@ -17707,7 +17335,7 @@ ${otherFootprints.join("\n")}`
           className: "w-9 h-9 rounded-xl flex items-center justify-center text-base font-black text-white bg-gradient-to-br from-purple-600 to-indigo-600 shadow-lg"
         },
         "\uC218"
-      ), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement("h1", { className: "text-base sm:text-lg font-black text-white m-0" }, "CSAT \uBB38\uD56D \uC81C\uC791 \uC5D4\uC9C4 v6.1"), /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded-full font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35" }, "\uACE01\xB7\uACE02 \uD559\uD3C9 & 2027 \uB300\uC218\uB2A5 \uAE30\uCD9C \uBCF4\uC815")), /* @__PURE__ */ import_react30.default.createElement("p", { className: "text-xs text-slate-400 m-0 hidden sm:block" }, "\uD559\uB144\uBCC4 \uC5B4\uD718\xB7\uAC01\uC8FC\xB7\uC9C0\uBB38 \uAE38\uC774 \uC2E4\uCE21 \uBC18\uC601 \xB7 \uAD6C\uAE00 \uC2DC\uD2B8 \uD3F4\uB354 \uD0ED \uC5F0\uB3D9 \xB7 \uC5F0\uC18D \uB2E4\uB2E8 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF"))), /* @__PURE__ */ import_react30.default.createElement("nav", { "aria-label": "\uC8FC\uC694 \uAE30\uB2A5 \uBC0F \uD654\uBA74 \uC124\uC815", className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement(
+      ), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement("h1", { className: "text-base sm:text-lg font-black text-white m-0" }, "CSAT \uBB38\uD56D \uC81C\uC791 \uC5D4\uC9C4 v6.1"), /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-[11px] px-2 py-0.5 rounded-full font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35" }, "\uACE01\xB7\uACE02 \uD559\uD3C9 & 2027 \uB300\uC218\uB2A5 \uAE30\uCD9C \uBCF4\uC815")), /* @__PURE__ */ import_react30.default.createElement("p", { className: "text-xs text-slate-400 m-0 hidden sm:block" }, "\uD559\uB144\uBCC4 \uC5B4\uD718\xB7\uAC01\uC8FC\xB7\uC9C0\uBB38 \uAE38\uC774 \uC2E4\uCE21 \uBC18\uC601 \xB7 \uBB38\uD56D JSON \uC800\uC7A5\xB7\uBD88\uB7EC\uC624\uAE30 \xB7 \uC5F0\uC18D \uB2E4\uB2E8 2\uB2E8 \uC2DC\uD5D8\uC9C0 PDF"))), /* @__PURE__ */ import_react30.default.createElement("nav", { "aria-label": "\uC8FC\uC694 \uAE30\uB2A5 \uBC0F \uD654\uBA74 \uC124\uC815", className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement(
         "button",
         {
           type: "button",
@@ -17728,27 +17356,37 @@ ${otherFootprints.join("\n")}`
         },
         darkMode ? "\u{1F319} \uB2E4\uD06C\uBAA8\uB4DC" : "\u2600\uFE0F \uB77C\uC774\uD2B8\uBAA8\uB4DC"
       ), /* @__PURE__ */ import_react30.default.createElement(
-        "button",
+        "input",
         {
-          type: "button",
-          onClick: () => {
-            setBankModalTab("sheets");
-            setBankModalOpen(true);
-          },
-          className: "px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer flex items-center gap-1.5"
-        },
-        "\u{1F4CA} \uC2DC\uD2B8 \uC5F0\uB3D9",
-        gasWebhookUrl && /* @__PURE__ */ import_react30.default.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-400", title: "\uAD6C\uAE00 \uC2DC\uD2B8 \uC5F0\uACB0\uB428" })
+          ref: bankJsonInputRef,
+          type: "file",
+          accept: ".json,application/json",
+          "aria-label": "\uBB38\uD56D JSON \uD30C\uC77C \uC120\uD0DD",
+          className: "hidden",
+          onChange: (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            handleImportBankJsonFile(f);
+          }
+        }
       ), /* @__PURE__ */ import_react30.default.createElement(
         "button",
         {
           type: "button",
-          onClick: () => setEvalModalOpen(true),
-          disabled: isBusy,
-          className: "px-3 py-2 rounded-xl text-xs font-extrabold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 disabled:opacity-40 transition cursor-pointer",
-          title: "\uC815\uB2F5\uC744 \uC544\uB294 \uBB38\uD56D\uC73C\uB85C AI \uAC80\uC99D \uC815\uD655\uB3C4\uC640 \uD615\uC2DD \uC624\uB958\uC728\uC744 \uC7BD\uB2C8\uB2E4"
+          onClick: () => handleExportBankJson("all"),
+          title: "\uBCF4\uAD00\uD568\uC758 \uBAA8\uB4E0 \uBB38\uD56D\uC744 JSON \uD30C\uC77C\uB85C \uC800\uC7A5\uD569\uB2C8\uB2E4",
+          className: "px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition cursor-pointer"
         },
-        "\u{1F9EA} \uD488\uC9C8 \uC810\uAC80"
+        "\u2B07\uFE0F JSON \uC800\uC7A5"
+      ), /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => bankJsonInputRef.current?.click(),
+          title: "\uC800\uC7A5\uD574 \uB454 JSON \uD30C\uC77C\uC758 \uBB38\uD56D\uC744 \uBCF4\uAD00\uD568\uC5D0 \uCD94\uAC00\uD569\uB2C8\uB2E4(\uAC19\uC740 \uBB38\uD56D\uC740 \uAC74\uB108\uB700)",
+          className: "px-3 py-2 rounded-xl text-xs font-extrabold bg-sky-500/20 text-sky-200 border border-sky-400/35 hover:bg-sky-500/30 transition cursor-pointer"
+        },
+        "\u2B06\uFE0F JSON \uBD88\uB7EC\uC624\uAE30"
       ), /* @__PURE__ */ import_react30.default.createElement(
         "button",
         {
@@ -17817,19 +17455,11 @@ ${otherFootprints.join("\n")}`
         "button",
         {
           type: "button",
-          disabled: isSyncingSheets,
-          onClick: () => {
-            if (!gasWebhookUrl) {
-              setBankModalTab("sheets");
-              setBankModalOpen(true);
-              return;
-            }
-            handlePushFolderToSheets(activeFolder);
-          },
-          title: gasWebhookUrl ? `'${activeFolder}' \uD3F4\uB354\uB97C \uAD6C\uAE00 \uC2DC\uD2B8 \uB3D9\uBA85 \uD0ED\uC73C\uB85C \uC989\uC2DC \uB3D9\uAE30\uD654\uD569\uB2C8\uB2E4` : "\uAD6C\uAE00 \uC2DC\uD2B8 \uD3F4\uB354 \uC5F0\uB3D9 \uC124\uC815 \uC5F4\uAE30",
-          className: "px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+          onClick: () => handleExportBankJson(activeFolder),
+          title: `'${activeFolder}' \uD3F4\uB354\uC758 \uBB38\uD56D\uB9CC JSON \uD30C\uC77C\uB85C \uC800\uC7A5\uD569\uB2C8\uB2E4`,
+          className: "px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/25 cursor-pointer"
         },
-        isSyncingSheets ? "\u23F3 \uB3D9\uAE30\uD654..." : gasWebhookUrl ? `\u2601\uFE0F '${activeFolder}' \uC2DC\uD2B8 \uC804\uC1A1` : "\u{1F4CA} \uC2DC\uD2B8 \uC5F0\uB3D9"
+        "\u2B07\uFE0F \uD3F4\uB354 JSON"
       )), showQuickFolderAdd ? /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex items-center gap-1.5 flex-1" }, /* @__PURE__ */ import_react30.default.createElement(
         "input",
         {
@@ -18306,7 +17936,20 @@ ${otherFootprints.join("\n")}`
         "\u{1F4C4} ",
         targetGrade === 3 ? "\uC218\uB2A5" : `\uACE0${targetGrade}`,
         " \uAE30\uCD9C \uC0D8\uD50C"
-      ))), showTopicInput && /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-col sm:flex-row gap-2 mb-2.5 p-3 rounded-xl bg-blue-950/30 border border-blue-400/30" }, /* @__PURE__ */ import_react30.default.createElement(
+      ))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "mb-2.5 p-2.5 rounded-xl bg-slate-900/60 border border-slate-700" }, /* @__PURE__ */ import_react30.default.createElement(
+        DifficultyControls,
+        {
+          season: diffSeason,
+          band: diffBand,
+          autoFix: diffAutoFix,
+          sepAvailable: false,
+          onChange: (patch) => {
+            if (patch.season !== void 0) setDiffSeason(patch.season);
+            if (patch.band !== void 0) setDiffBand(patch.band);
+            if (patch.autoFix !== void 0) setDiffAutoFix(patch.autoFix);
+          }
+        }
+      )), showTopicInput && /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-col sm:flex-row gap-2 mb-2.5 p-3 rounded-xl bg-blue-950/30 border border-blue-400/30" }, /* @__PURE__ */ import_react30.default.createElement(
         "input",
         {
           type: "text",
@@ -18338,7 +17981,7 @@ ${otherFootprints.join("\n")}`
           placeholder: "\uC218\uB2A5\xB7\uBAA8\uC758\uACE0\uC0AC \uC218\uC900 \uC601\uC5B4 \uC9C0\uBB38\uC744 \uBD99\uC5EC\uB123\uAC70\uB098 \uC0C1\uB2E8 [\uAE30\uCD9C \uC0D8\uD50C] / [AI \uC9C0\uBB38 \uC0DD\uC131]\uC744 \uB20C\uB7EC\uBCF4\uC138\uC694...",
           className: "w-full p-4 rounded-2xl bg-slate-900 border border-slate-700 text-white leading-relaxed focus:border-purple-400 outline-none resize-y font-serif"
         }
-      ), /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1" }, /* @__PURE__ */ import_react30.default.createElement("span", null, wordCount === 0 ? "\u2713 \uC0C8\uB85C\uACE0\uCE68\uD574\uB3C4 \uC785\uB825 \uC911\uC778 \uC9C0\uBB38\uACFC \uBAA9\uD45C \uD559\uB144 \uC124\uC815\uC774 \uC790\uB3D9 \uBCF5\uC6D0\uB429\uB2C8\uB2E4." : wordCount < 18 ? "\u26A0\uFE0F \uCD5C\uC18C 20\uB2E8\uC5B4 \uC774\uC0C1\uC758 \uC9C0\uBB38\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694." : wordCount < activeBenchmark.wordRange.min ? `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uB2E4\uC18C \uC9E7\uC2B5\uB2C8\uB2E4.` : wordCount <= activeBenchmark.wordRange.max ? `\u2713 ${activeBenchmark.label} \uAE30\uCD9C \uC801\uC815 \uBD84\uB7C9(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4) \uBC94\uC704\uC5D0 \uBD80\uD569\uD569\uB2C8\uB2E4.` : `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uAE34 \uC7A5\uBB38 \uC9C0\uBB38\uC785\uB2C8\uB2E4.`), /* @__PURE__ */ import_react30.default.createElement(
+      ), passage.trim().length >= 40 && /* @__PURE__ */ import_react30.default.createElement(DifficultyReport, { text: passage, season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType }), /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1" }, /* @__PURE__ */ import_react30.default.createElement("span", null, wordCount === 0 ? "\u2713 \uC0C8\uB85C\uACE0\uCE68\uD574\uB3C4 \uC785\uB825 \uC911\uC778 \uC9C0\uBB38\uACFC \uBAA9\uD45C \uD559\uB144 \uC124\uC815\uC774 \uC790\uB3D9 \uBCF5\uC6D0\uB429\uB2C8\uB2E4." : wordCount < 18 ? "\u26A0\uFE0F \uCD5C\uC18C 20\uB2E8\uC5B4 \uC774\uC0C1\uC758 \uC9C0\uBB38\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694." : wordCount < activeBenchmark.wordRange.min ? `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uB2E4\uC18C \uC9E7\uC2B5\uB2C8\uB2E4.` : wordCount <= activeBenchmark.wordRange.max ? `\u2713 ${activeBenchmark.label} \uAE30\uCD9C \uC801\uC815 \uBD84\uB7C9(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4) \uBC94\uC704\uC5D0 \uBD80\uD569\uD569\uB2C8\uB2E4.` : `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uAE34 \uC7A5\uBB38 \uC9C0\uBB38\uC785\uB2C8\uB2E4.`), /* @__PURE__ */ import_react30.default.createElement(
         "span",
         {
           className: `font-mono font-extrabold px-2 py-0.5 rounded ${wordCount >= activeBenchmark.wordRange.min && wordCount <= activeBenchmark.wordRange.max ? "bg-emerald-500/15 text-emerald-300" : "text-slate-300"}`

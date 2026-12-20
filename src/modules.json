@@ -24,13 +24,6 @@
       "imports": 4
     },
     {
-      "path": "sheets/sheetsSync.jsx",
-      "desc": "구글 시트 연동·CSV",
-      "lines": 426,
-      "exports": 13,
-      "imports": 5
-    },
-    {
       "path": "config/stemPresets.jsx",
       "desc": "문항 유형·발문 프리셋",
       "lines": 62,
@@ -130,13 +123,6 @@
       "desc": "문항정보표·채점기준표 HWPX 조립기"
     },
     {
-      "path": "features/evalModal.jsx",
-      "desc": "품질 점검(회귀 평가)",
-      "lines": 566,
-      "exports": 11,
-      "imports": 11
-    },
-    {
       "path": "features/fieldStats.jsx",
       "desc": "실측 정답률·변별도 입력과 출제 보정",
       "lines": 357,
@@ -192,6 +178,27 @@
       "lines": 1648,
       "exports": 1,
       "imports": 40
+    },
+    {
+      "path": "config/examDifficultyProfiles.jsx",
+      "desc": "3월(·9월) 모의고사 학년별 난이도 실측 프로파일",
+      "lines": 0,
+      "exports": 1,
+      "imports": 0
+    },
+    {
+      "path": "features/difficulty.jsx",
+      "desc": "난이도 목표 산출·지문 실측·생성 지시문·진단 패널",
+      "lines": 0,
+      "exports": 12,
+      "imports": 2
+    },
+    {
+      "path": "features/bankJson.jsx",
+      "desc": "문항 JSON 내보내기·불러오기(형식·검증·병합)",
+      "lines": 0,
+      "exports": 8,
+      "imports": 1
     },
     {
       "path": "App.jsx",

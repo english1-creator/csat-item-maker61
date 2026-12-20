@@ -12,3 +12,6 @@ export { ENGLISH_STANDARDS_2022 } from "../src/config/curriculumEnglish.jsx";
 export { answerKeyRows, buildAnswerKeyHtml, buildAnswerKeyCsv, buildOmrHtml, buildRubricHtml, buildRubricCsv, normalizeRubricDraft } from "../src/features/answerSheets.jsx";
 export { buildInfosheetHwpxBlob, validateInfosheetSpec } from "../src/hwpx/infosheetBuilder.jsx";
 export { buildInfosheetSpec, rubricToSchoolBlock, curriculumLevels } from "../src/features/infosheet.jsx";
+export { EXAM_DIFFICULTY_PROFILES } from "../src/config/examDifficultyProfiles.jsx";
+export { measurePassage, resolveDifficultyTarget, compareToTarget, buildDifficultyDirective } from "../src/features/difficulty.jsx";
+export { buildBankJsonExport, parseBankJsonText, mergeBankItems, bankJsonFileName } from "../src/features/bankJson.jsx";
