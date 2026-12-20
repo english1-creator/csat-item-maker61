@@ -7,8 +7,9 @@ import { splitPassageAndFootnotes } from "../data/samplePassages.jsx"; // @split
    ═══════════════════════════════════════════════════════════════════════════ */
 const DIFFICULTY_SEASONS = {
   off: { label: "기존 기준 (난이도 프로파일 끔)" },
-  mar: { label: "3월 모의고사 실측" },
-  sep: { label: "9월 모의고사 (PDF 입력 후 사용 가능)" },
+  mar: { label: "3월 모의고사 실측", short: "3월", month: 3 },
+  jun: { label: "6월 모의고사 실측 (고3: 평가원 6월 모평)", short: "6월", month: 6 },
+  sep: { label: "9월 모의고사 실측 (고3: 평가원 9월 모평)", short: "9월", month: 9 },
 };
 
 const DIFFICULTY_BANDS = {
@@ -151,7 +152,47 @@ const DIFF_STATUS_CLS = {
 };
 const DIFF_STATUS_LABEL = { ok: "적합", low: "낮음", high: "높음" };
 
-function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
+function isDifficultySeasonAvailable(k) {
+  return k === "off" || !!EXAM_DIFFICULTY_PROFILES[k];
+}
+
+/** 수업 시기(오늘 날짜)에서 달 수로 가장 가까운 모의고사 시기. 같은 거리면 가장 최근에 치른 시험 */
+function pickDefaultDifficultySeason(date = new Date()) {
+  const m = date.getMonth() + 1;
+  let best = null;
+  Object.entries(DIFFICULTY_SEASONS).forEach(([k, v]) => {
+    if (!v.month || !isDifficultySeasonAvailable(k)) return;
+    const back = (m - v.month + 12) % 12;
+    const ahead = (v.month - m + 12) % 12;
+    const dist = Math.min(back, ahead);
+    const past = back <= ahead;
+    if (!best || dist < best.dist || (dist === best.dist && past && !best.past)) best = { key: k, dist, past };
+  });
+  return best ? best.key : "off";
+}
+
+/** 선택한 시기·학년의 지문 분량 실측 범위 (일반 / 실용문·심경 / 요약문). 시기를 끄면 null */
+function resolveWordGuide({ season, grade, band = "mid" }) {
+  if (!season || season === "off") return null;
+  const pick = (type) => {
+    const t = resolveDifficultyTarget({ season, grade, band, type });
+    if (!t) return null;
+    const w = t.metrics.words;
+    return { lo: Math.round(w.lo), hi: Math.round(w.hi), center: Math.round(w.center) };
+  };
+  const general = pick(null);
+  if (!general) return null;
+  return {
+    season,
+    short: DIFFICULTY_SEASONS[season].short,
+    label: EXAM_DIFFICULTY_PROFILES[season].label,
+    general,
+    practical: pick("purpose") || general,
+    summary: pick("summary") || general,
+  };
+}
+
+function DifficultyControls({ season, band, autoFix, onChange, autoSeason = "off", seasonManual = false, todayMonth = null }) {
   const sel = "bg-slate-950 px-2 py-1.5 rounded-lg text-xs text-white border border-slate-700 outline-none";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300" data-testid="difficulty-controls">
@@ -163,11 +204,32 @@ function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
         className={sel}
       >
         {Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => (
-          <option key={k} value={k} disabled={k === "sep" && !sepAvailable}>
+          <option key={k} value={k} disabled={!isDifficultySeasonAvailable(k)}>
             {v.label}
           </option>
         ))}
       </select>
+      {autoSeason !== "off" && (
+        <span
+          data-testid="difficulty-season-badge"
+          className={`px-2 py-1 rounded-full text-[11px] font-bold border ${
+            seasonManual ? "bg-amber-500/15 text-amber-200 border-amber-400/40" : "bg-emerald-500/15 text-emerald-200 border-emerald-400/40"
+          }`}
+        >
+          {seasonManual
+            ? `✋ 직접 선택 (오늘 ${todayMonth}월 기준 추천: ${DIFFICULTY_SEASONS[autoSeason].short})`
+            : `📅 오늘 ${todayMonth}월 → ${DIFFICULTY_SEASONS[autoSeason].short} 기준 자동 선택`}
+        </span>
+      )}
+      {seasonManual && autoSeason !== "off" && (
+        <button
+          type="button"
+          onClick={() => onChange({ season: autoSeason, seasonManual: false })}
+          className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-emerald-200 border border-emerald-400/30 hover:bg-slate-700 cursor-pointer"
+        >
+          자동으로 되돌리기
+        </button>
+      )}
       <select
         aria-label="난이도 수준"
         value={band}
@@ -237,4 +299,4 @@ function DifficultyReport({ text, season, grade, band, type }) {
 }
 
 // @split-body-end
-export { DIFFICULTY_SEASONS, DIFFICULTY_BANDS, DIFFICULTY_TYPE_GROUP, DIFFICULTY_METRICS, measurePassage, getDifficultyProfile, resolveDifficultyTarget, compareToTarget, buildDifficultyDirective, buildDifficultyFixPrompt, DifficultyControls, DifficultyReport }; // @split-export
+export { DIFFICULTY_SEASONS, isDifficultySeasonAvailable, pickDefaultDifficultySeason, resolveWordGuide, DIFFICULTY_BANDS, DIFFICULTY_TYPE_GROUP, DIFFICULTY_METRICS, measurePassage, getDifficultyProfile, resolveDifficultyTarget, compareToTarget, buildDifficultyDirective, buildDifficultyFixPrompt, DifficultyControls, DifficultyReport }; // @split-export

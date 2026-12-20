@@ -10,7 +10,7 @@ import { BANK_STORAGE_KEY, CART_STORAGE_KEY, DEFAULT_FOLDERS, DRAFT_STORAGE_KEY,
 import { MULTI_PASSAGE_SAMPLE, buildTeacherRegenDirective, cleanPassageForTargetType, collapseToSingleParagraph, formatItemToText, getSamplePassage, getTypeHint, normalizeQuestionResult, parseMultiPassagesFromText, resolveAnswerIndex, splitPassageAndFootnotes, validateQuestionStructure } from "./data/samplePassages.jsx"; // @split-import
 import { FIELD_STATS_MAX_PER_ITEM, FIELD_TARGET_BANDS, FieldCalibrationHint, buildFieldCalibrationDirective, computeFieldCalibration } from "./features/fieldStats.jsx"; // @split-import
 import { compareItemsForSimilarity } from "./features/similarity.jsx"; // @split-import
-import { DIFFICULTY_BANDS, DIFFICULTY_SEASONS, DifficultyControls, DifficultyReport, buildDifficultyDirective, buildDifficultyFixPrompt, compareToTarget, measurePassage, resolveDifficultyTarget } from "./features/difficulty.jsx"; // @split-import
+import { DIFFICULTY_BANDS, DIFFICULTY_SEASONS, DifficultyControls, isDifficultySeasonAvailable, pickDefaultDifficultySeason, resolveWordGuide, DifficultyReport, buildDifficultyDirective, buildDifficultyFixPrompt, compareToTarget, measurePassage, resolveDifficultyTarget } from "./features/difficulty.jsx"; // @split-import
 import { BLIND_SOLVER_SCHEMA, BLIND_SOLVER_SYSTEM_PROMPT, CRITIC_AUDIT_SCHEMA, CRITIC_AUDIT_SYSTEM_PROMPT, CRITIC_REFINER_SCHEMA, buildBlindTestSheet, buildCriticRefinerPrompt } from "./prompts/agentPrompts.jsx"; // @split-import
 import { CSAT_RESPONSE_SCHEMA, buildSystemPrompt } from "./prompts/kicePrompts.jsx"; // @split-import
 import { BLUEPRINT_PLANNER_SCHEMA, BLUEPRINT_PLANNER_SYSTEM_PROMPT, extractQuestionFootprint } from "./prompts/plannerPrompts.jsx"; // @split-import
@@ -94,8 +94,15 @@ export default function App() {
   const [targetGrade, setTargetGrade] = useState(
     initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
   );
+  const [autoDiffSeason] = useState(() => pickDefaultDifficultySeason(new Date()));
+  const [todayMonth] = useState(() => new Date().getMonth() + 1);
+  const [diffSeasonManual, setDiffSeasonManual] = useState(
+    Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason)
+  );
   const [diffSeason, setDiffSeason] = useState(
-    DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+    Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason)
+      ? initialPrefs.diffSeason
+      : autoDiffSeason
   );
   const [diffBand, setDiffBand] = useState(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
   const [diffAutoFix, setDiffAutoFix] = useState(initialPrefs.diffAutoFix !== undefined ? Boolean(initialPrefs.diffAutoFix) : true);
@@ -152,10 +159,11 @@ export default function App() {
       targetGrade,
       continuousColumnFlow,
       diffSeason,
+      diffSeasonManual,
       diffBand,
       diffAutoFix,
     });
-  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
+  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffSeasonManual, diffBand, diffAutoFix]);
 
   useEffect(() => {
     safeSaveStorage(DRAFT_STORAGE_KEY, {
@@ -275,6 +283,13 @@ export default function App() {
     [questionBank, currentType, targetGrade]
   );
   const activeBenchmark = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
+  const wordGuide = useMemo(
+    () => resolveWordGuide({ season: diffSeason, grade: targetGrade, band: diffBand }),
+    [diffSeason, targetGrade, diffBand]
+  );
+  const wordIdeal = wordGuide
+    ? { lo: wordGuide.general.lo, hi: wordGuide.general.hi, min: wordGuide.general.lo - 10, max: wordGuide.general.hi + 10 }
+    : { lo: activeBenchmark.wordRange.idealMin, hi: activeBenchmark.wordRange.idealMax, min: activeBenchmark.wordRange.min, max: activeBenchmark.wordRange.max };
   const wordCount = useMemo(() => {
     const { bodyText } = splitPassageAndFootnotes(passage);
     return bodyText.trim().split(/\s+/).filter(Boolean).length;
@@ -507,7 +522,7 @@ export default function App() {
 
   const requestSingleQuestionAPI = useCallback(
     async (targetType, targetStem, inputPassage, signal, orchestrationDirective = "") => {
-      const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade);
+      const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade, wordGuide);
       const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
       const cleanedInputPassage = cleanPassageForTargetType(inputPassage, targetType);
       const directiveBlock = orchestrationDirective
@@ -611,7 +626,7 @@ export default function App() {
       });
       return safeParseJsonResponse(rawText);
     },
-    [customApiKey, targetGrade]
+    [customApiKey, targetGrade, wordGuide]
   );
 
   const requestBlindSolverAPI = useCallback(
@@ -716,7 +731,7 @@ export default function App() {
       signal,
       orchestrationDirective = ""
     ) => {
-      const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade);
+      const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade, wordGuide);
       const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
       const directiveNote = orchestrationDirective
         ? `\n\n[교사 특별 출제·재생성 요구 조건 (교정 시에도 반드시 유지)]:\n${orchestrationDirective}`
@@ -770,7 +785,7 @@ export default function App() {
       });
       return safeParseJsonResponse(rawText);
     },
-    [customApiKey, targetGrade]
+    [customApiKey, targetGrade, wordGuide]
   );
 
   const runAgenticPipeline = useCallback(
@@ -2482,8 +2497,19 @@ ${sanitizeInputText(passage, 8000)}`;
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
               <div className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300">
                 <strong className="text-emerald-300">권장 지문 길이:</strong>{" "}
-                {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}단어{" "}
-                <span className="text-slate-500">(요약 {activeBenchmark.wordRange.summary}w)</span>
+                {wordGuide ? (
+                  <>
+                    <span className="text-emerald-200 font-bold">{wordGuide.short} 실측</span> {wordIdeal.lo}~{wordIdeal.hi}단어{" "}
+                    <span className="text-slate-500">
+                      (실용문·심경 {wordGuide.practical.lo}~{wordGuide.practical.hi}w · 요약 {wordGuide.summary.lo}~{wordGuide.summary.hi}w)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}단어{" "}
+                    <span className="text-slate-500">(요약 {activeBenchmark.wordRange.summary}w)</span>
+                  </>
+                )}
               </div>
               <div className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300">
                 <strong className="text-emerald-300">어휘 수준:</strong> {activeBenchmark.cefr} + 기출형 *각주
@@ -3169,9 +3195,14 @@ ${sanitizeInputText(passage, 8000)}`;
                 season={diffSeason}
                 band={diffBand}
                 autoFix={diffAutoFix}
-                sepAvailable={false}
+                autoSeason={autoDiffSeason}
+                seasonManual={diffSeasonManual}
+                todayMonth={todayMonth}
                 onChange={(patch) => {
-                  if (patch.season !== undefined) setDiffSeason(patch.season);
+                  if (patch.season !== undefined) {
+                    setDiffSeason(patch.season);
+                    setDiffSeasonManual(patch.seasonManual !== undefined ? patch.seasonManual : patch.season !== autoDiffSeason);
+                  }
                   if (patch.band !== undefined) setDiffBand(patch.band);
                   if (patch.autoFix !== undefined) setDiffAutoFix(patch.autoFix);
                 }}
@@ -3219,21 +3250,21 @@ ${sanitizeInputText(passage, 8000)}`;
                   ? "✓ 새로고침해도 입력 중인 지문과 목표 학년 설정이 자동 복원됩니다."
                   : wordCount < 18
                   ? "⚠️ 최소 20단어 이상의 지문을 입력해 주세요."
-                  : wordCount < activeBenchmark.wordRange.min
-                  ? `ℹ️ ${activeBenchmark.label} 표준(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어)보다 다소 짧습니다.`
-                  : wordCount <= activeBenchmark.wordRange.max
-                  ? `✓ ${activeBenchmark.label} 기출 적정 분량(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어) 범위에 부합합니다.`
-                  : `ℹ️ ${activeBenchmark.label} 표준(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어)보다 긴 장문 지문입니다.`}
+                  : wordCount < wordIdeal.min
+                  ? `ℹ️ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 표준(${wordIdeal.lo}~${wordIdeal.hi}단어)보다 다소 짧습니다.`
+                  : wordCount <= wordIdeal.max
+                  ? `✓ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 기출 적정 분량(${wordIdeal.lo}~${wordIdeal.hi}단어) 범위에 부합합니다.`
+                  : `ℹ️ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 표준(${wordIdeal.lo}~${wordIdeal.hi}단어)보다 긴 장문 지문입니다.`}
               </span>
               <span
                 className={`font-mono font-extrabold px-2 py-0.5 rounded ${
-                  wordCount >= activeBenchmark.wordRange.min &&
-                  wordCount <= activeBenchmark.wordRange.max
+                  wordCount >= wordIdeal.min &&
+                  wordCount <= wordIdeal.max
                     ? "bg-emerald-500/15 text-emerald-300"
                     : "text-slate-300"
                 }`}
               >
-                본문 {wordCount} words (권장 {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}w)
+                본문 {wordCount} words (권장 {wordIdeal.lo}~{wordIdeal.hi}w)
               </span>
             </div>
 

@@ -13,5 +13,7 @@ export { answerKeyRows, buildAnswerKeyHtml, buildAnswerKeyCsv, buildOmrHtml, bui
 export { buildInfosheetHwpxBlob, validateInfosheetSpec } from "../src/hwpx/infosheetBuilder.jsx";
 export { buildInfosheetSpec, rubricToSchoolBlock, curriculumLevels } from "../src/features/infosheet.jsx";
 export { EXAM_DIFFICULTY_PROFILES } from "../src/config/examDifficultyProfiles.jsx";
-export { measurePassage, resolveDifficultyTarget, compareToTarget, buildDifficultyDirective } from "../src/features/difficulty.jsx";
+export { pickDefaultDifficultySeason, resolveWordGuide, measurePassage, resolveDifficultyTarget, compareToTarget, buildDifficultyDirective } from "../src/features/difficulty.jsx";
 export { buildBankJsonExport, parseBankJsonText, mergeBankItems, bankJsonFileName } from "../src/features/bankJson.jsx";
+
+export { buildGradeCalibrationBlock } from "../src/prompts/kicePrompts.jsx";

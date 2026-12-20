@@ -114,19 +114,27 @@ const TYPE_PROMPT_MODULES = {
 - 입력된 [단서 (발문)]의 지시 사항을 최우선으로 분석하여 수능 표준 5지선다 문항과 정밀 해설을 생성하십시오.`,
 };
 
-function buildGradeCalibrationBlock(grade = 3) {
+function buildWordGuideText(g, wordGuide) {
+  if (!wordGuide) {
+    return `일반 독해 ${g.wordRange.idealMin}~${g.wordRange.idealMax}단어 (실용문·심경 ${g.wordRange.practical}단어, 요약문 본문 ${g.wordRange.summary}단어)`;
+  }
+  const r = (x) => `${x.lo}~${x.hi}`;
+  return `일반 독해 ${r(wordGuide.general)}단어 (실용문·심경 ${r(wordGuide.practical)}단어, 요약문 본문 ${r(wordGuide.summary)}단어) — ${wordGuide.short} 모의고사 실측`;
+}
+
+function buildGradeCalibrationBlock(grade = 3, wordGuide = null) {
   const g = GRADE_BENCHMARKS[grade] || GRADE_BENCHMARKS[3];
   return `<목표 학년·시험 수준 기준: ${g.label} (${g.examRef} 기준 / ${g.cefr})>
-- [지문·문항 적정 분량]: 일반 독해 ${g.wordRange.idealMin}~${g.wordRange.idealMax}단어 (실용문·심경 ${g.wordRange.practical}단어, 요약문 본문 ${g.wordRange.summary}단어)
+- [지문·문항 적정 분량]: ${buildWordGuideText(g, wordGuide)}
 - [통사·문장 복잡도]: ${g.sentenceWords}
 - [어휘 천장 및 각주(* 단어: 뜻) 원칙]: ${g.vocabPolicy}
 - [선택지(Options) 난이도·길이]: ${g.optionStyle}
 - [어법·구문 출제 기준]: ${g.grammarTargets}`;
 }
 
-function buildSystemPrompt(type, grade = 3) {
+function buildSystemPrompt(type, grade = 3, wordGuide = null) {
   const mod = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-  const gradeBlock = buildGradeCalibrationBlock(grade);
+  const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
   return `${BASE_SYSTEM_PROMPT}\n\n${gradeBlock}\n\n${mod}`;
 }
 

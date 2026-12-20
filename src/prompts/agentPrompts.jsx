@@ -61,9 +61,9 @@ const CRITIC_AUDIT_SCHEMA = {
   required: ["needs_rewrite", "audit_summary", "final_confidence", "quality_checklist"],
 };
 
-function buildCriticRefinerPrompt(type, grade = 3) {
+function buildCriticRefinerPrompt(type, grade = 3, wordGuide = null) {
   const typeManual = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-  const gradeBlock = buildGradeCalibrationBlock(grade);
+  const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
   return `당신은 한국교육과정평가원(KICE) 수능 영어 출제 본부의 [수석 검토·교정 에이전트(Critic & Self-Correction Refiner)]입니다.
 출제위원이 작성한 초안 문항에 대해 블라인드 수험생 에이전트가 문제를 푼 결과, [정답 불일치], [복수 정답/모호성 지적], 또는 [교란지·학년 수준 결함]이 발견되었습니다.
 

@@ -692,7 +692,7 @@ if (scenario === "infosheet") {
 if (scenario === "difficulty") {
   await act(async () => { await sleep(300); });
   const P = mod.EXAM_DIFFICULTY_PROFILES;
-  check("프로파일: 3월 고1·2·3 실측 / 9월은 미입력", !!P.mar && ["1", "2", "3"].every((g) => P.mar.grades[g].core.words.med > 100) && P.sep === null);
+  check("프로파일: 3월 고1·2·3 실측 / 9월 입력됨", !!P.mar && ["1", "2", "3"].every((g) => P.mar.grades[g].core.words.med > 100) && !!P.sep);
   check("실측 방향: 분량 중앙값 고1 < 고2 < 고3", P.mar.grades["1"].core.words.med < P.mar.grades["2"].core.words.med && P.mar.grades["2"].core.words.med < P.mar.grades["3"].core.words.med);
   const sent = "Students often mistake familiarity with genuine knowledge when they review passively without testing themselves. ";
   const body = sent.repeat(8).trim();
@@ -703,15 +703,47 @@ if (scenario === "difficulty") {
   check("밴드: 쉬움 < 표준 < 어려움 (분량·FK)", tE.metrics.words.center < tM.metrics.words.center && tM.metrics.words.center < tH.metrics.words.center && tE.metrics.fk.center <= tM.metrics.fk.center && tM.metrics.fk.center <= tH.metrics.fk.center, `${tE.metrics.words.center}/${tM.metrics.words.center}/${tH.metrics.words.center}`);
   check("학년: 같은 밴드에서 고1 분량 < 고3 분량", mod.resolveDifficultyTarget({ season: "mar", grade: 1, band: "mid" }).metrics.words.center < tM.metrics.words.center);
   check("유형 보정: 고3 삽입(n=2)은 분량이 더 길다", mod.resolveDifficultyTarget({ season: "mar", grade: 3, band: "mid", type: "insertion" }).metrics.words.center > tM.metrics.words.center);
-  check("sep·없는 시기는 null", mod.resolveDifficultyTarget({ season: "sep", grade: 3 }) === null);
+  check("6월 프로파일: 고1·2·3 실측, 분량 중앙값 고1 < 고2 < 고3", !!P.jun && ["1", "2", "3"].every((g) => P.jun.grades[g].core.words.med > 100) && P.jun.grades["1"].core.words.med < P.jun.grades["2"].core.words.med && P.jun.grades["2"].core.words.med < P.jun.grades["3"].core.words.med);
+  check("시기 선택이 목표에 반영(고1 표준: 6월 ≠ 3월)", mod.resolveDifficultyTarget({ season: "jun", grade: 1, band: "mid" }).metrics.words.center !== mod.resolveDifficultyTarget({ season: "mar", grade: 1, band: "mid" }).metrics.words.center);
+  const tJ = mod.resolveDifficultyTarget({ season: "jun", grade: 2, band: "mid" });
+  check("6월 목표 산출·지시문에 6월 표기", !!tJ && mod.buildDifficultyDirective(tJ).includes("6월"), tJ?.sourceLabel);
+  check("9월 목표 산출·지시문에 9월 표기", mod.buildDifficultyDirective(mod.resolveDifficultyTarget({ season: "sep", grade: 3, band: "mid" })).includes("9월"));
+  check("없는 시기는 null", mod.resolveDifficultyTarget({ season: "dec", grade: 3 }) === null);
+  const pk = (y, mo, d = 15) => mod.pickDefaultDifficultySeason(new Date(y, mo - 1, d));
+  check("기본 시기: 1·2·3·4월 → 3월", [1, 2, 3, 4].every((m) => pk(2026, m) === "mar"), [1, 2, 3, 4].map((m) => pk(2026, m)).join());
+  check("기본 시기: 5·6·7월 → 6월", [5, 6, 7].every((m) => pk(2026, m) === "jun"), [5, 6, 7].map((m) => pk(2026, m)).join());
+  check("기본 시기: 8·9·10·11월 → 9월", [8, 9, 10, 11].every((m) => pk(2026, m) === "sep"));
+  check("기본 시기: 12월(3월·9월과 같은 거리)은 가장 최근 시험인 9월", pk(2026, 12) === "sep");
+  const wgM = mod.resolveWordGuide({ season: "mar", grade: 1, band: "mid" }), wgS = mod.resolveWordGuide({ season: "sep", grade: 1, band: "mid" });
+  check("분량 안내: 고1 9월이 3월보다 길다(실측 반영)", wgS.general.center > wgM.general.center && wgS.short === "9월", `${wgM.general.center}→${wgS.general.center}`);
+  check("분량 안내: 범위 lo<center<hi, 요약·실용문 범위 포함", wgM.general.lo < wgM.general.center && wgM.general.center < wgM.general.hi && wgM.summary.hi > 0 && wgM.practical.lo > 0);
+  check("분량 안내: 시기 끄면 null(기존 기준 사용)", mod.resolveWordGuide({ season: "off", grade: 2 }) === null);
+  const blkOld = mod.buildGradeCalibrationBlock(1), blkNew = mod.buildGradeCalibrationBlock(1, wgS);
+  check("출제 프롬프트: 시기 지정 시 실측 분량·시기 표기, 미지정 시 기존 안내", blkNew.includes(`${wgS.general.lo}~${wgS.general.hi}단어`) && blkNew.includes("9월 모의고사 실측") && blkOld.includes("150~175단어"));
   const rows = mod.compareToTarget(m1, tM);
   check("비교: 112단어는 고3 표준 대비 '낮음', 6개 지표", rows.length === 6 && rows.find((r) => r.key === "words").status === "low");
   const dir = mod.buildDifficultyDirective(tM);
   check("지시문: 분량·문장·FK·각주 수치 포함", /분량: \d+~\d+단어/.test(dir) && dir.includes("Flesch-Kincaid") && dir.includes("각주"), dir.slice(0, 80));
 
   // ── UI: 컨트롤·진단 패널 ──
-  check("UI: 난이도 컨트롤 표시, 기본값 3월·표준", !!document.querySelector('[data-testid="difficulty-controls"]') && document.querySelector('select[aria-label="난이도 기준 시험"]').value === "mar" && document.querySelector('select[aria-label="난이도 수준"]').value === "mid");
-  check("UI: 9월 옵션은 비활성", document.querySelector('select[aria-label="난이도 기준 시험"] option[value="sep"]').disabled === true);
+  const autoNow = mod.pickDefaultDifficultySeason(new Date());
+  const seasonSel = () => document.querySelector('select[aria-label="난이도 기준 시험"]');
+  check("UI: 난이도 컨트롤 표시, 기본값은 오늘 날짜 기준 자동 시기·표준", !!document.querySelector('[data-testid="difficulty-controls"]') && seasonSel().value === autoNow && document.querySelector('select[aria-label="난이도 수준"]').value === "mid", `auto=${autoNow}`);
+  const badge = () => document.querySelector('[data-testid="difficulty-season-badge"]');
+  check("UI: 자동 선택 배지가 눈에 보임", !!badge() && badge().textContent.includes("자동 선택") && badge().textContent.includes(`${new Date().getMonth() + 1}월`), badge()?.textContent);
+  const setSel = Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, "value").set;
+  const other = autoNow === "mar" ? "jun" : "mar";
+  await act(async () => { setSel.call(seasonSel(), other); seasonSel().dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+  check("UI: 직접 바꾸면 '직접 선택' 배지 + 되돌리기 버튼", badge().textContent.includes("직접 선택") && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("자동으로 되돌리기")), badge()?.textContent);
+  await clickBy((b) => b.textContent.includes("자동으로 되돌리기"), "자동으로 되돌리기");
+  check("UI: 되돌리면 자동 시기로 복귀·배지 초록", seasonSel().value === autoNow && badge().textContent.includes("자동 선택"));
+  const wg = document.body.textContent;
+  const wgData = mod.resolveWordGuide({ season: autoNow, grade: 1, band: "mid" });
+  check("UI: 권장 지문 길이가 선택한 시기 실측 범위로 표시", wg.includes(`${wgData.short} 실측`) && wg.includes(`${wgData.general.lo}~${wgData.general.hi}단어`), `${wgData.short} ${wgData.general.lo}~${wgData.general.hi}`);
+  await act(async () => { setSel.call(seasonSel(), "mar"); seasonSel().dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+  check("UI: 시기를 3월로 바꾸면 분량 안내도 3월 실측으로 변경", document.body.textContent.includes("3월 실측") && document.body.textContent.includes(`${mod.resolveWordGuide({ season: "mar", grade: 1, band: "mid" }).general.lo}~`));
+  check("UI: 6월 옵션은 활성", document.querySelector('select[aria-label="난이도 기준 시험"] option[value="jun"]')?.disabled === false);
+  check("UI: 9월 옵션도 활성", document.querySelector('select[aria-label="난이도 기준 시험"] option[value="sep"]').disabled === false);
   const ta = document.getElementById("passage-textarea");
   const setVal = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set;
   await act(async () => { setVal.call(ta, body); ta.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
@@ -743,7 +775,7 @@ if (scenario === "difficulty") {
   if (topic2) { await act(async () => { setIn.call(topic2, "수면 부채"); topic2.dispatchEvent(new dom.window.Event("input", { bubbles: true })); }); await clickBy((b) => /지문 작성$/.test(b.textContent.trim()), "작성2"); await act(async () => { await sleep(300); }); }
   check("자동 재작성 끔 → AI 1회만 호출", seen.length === 1, `calls=${seen.length}`);
   const prefs = JSON.parse(localStorage.getItem("csat_engine_ui_prefs_v40"));
-  check("설정 저장(시기·밴드·자동 재작성)", prefs.diffSeason === "mar" && prefs.diffBand === "mid" && prefs.diffAutoFix === false, JSON.stringify(prefs));
+  check("설정 저장(시기·밴드·자동 재작성)", prefs.diffSeason === "mar" && prefs.diffSeasonManual === (autoNow !== "mar") && prefs.diffBand === "mid" && prefs.diffAutoFix === false, JSON.stringify(prefs));
 }
 
 if (scenario === "bankjson") {

@@ -753,19 +753,27 @@ const TYPE_PROMPT_MODULES = {
 - 입력된 [단서 (발문)]의 지시 사항을 최우선으로 분석하여 수능 표준 5지선다 문항과 정밀 해설을 생성하십시오.`,
 };
 
-function buildGradeCalibrationBlock(grade = 3) {
+function buildWordGuideText(g, wordGuide) {
+  if (!wordGuide) {
+    return `일반 독해 ${g.wordRange.idealMin}~${g.wordRange.idealMax}단어 (실용문·심경 ${g.wordRange.practical}단어, 요약문 본문 ${g.wordRange.summary}단어)`;
+  }
+  const r = (x) => `${x.lo}~${x.hi}`;
+  return `일반 독해 ${r(wordGuide.general)}단어 (실용문·심경 ${r(wordGuide.practical)}단어, 요약문 본문 ${r(wordGuide.summary)}단어) — ${wordGuide.short} 모의고사 실측`;
+}
+
+function buildGradeCalibrationBlock(grade = 3, wordGuide = null) {
   const g = GRADE_BENCHMARKS[grade] || GRADE_BENCHMARKS[3];
   return `<목표 학년·시험 수준 기준: ${g.label} (${g.examRef} 기준 / ${g.cefr})>
-- [지문·문항 적정 분량]: 일반 독해 ${g.wordRange.idealMin}~${g.wordRange.idealMax}단어 (실용문·심경 ${g.wordRange.practical}단어, 요약문 본문 ${g.wordRange.summary}단어)
+- [지문·문항 적정 분량]: ${buildWordGuideText(g, wordGuide)}
 - [통사·문장 복잡도]: ${g.sentenceWords}
 - [어휘 천장 및 각주(* 단어: 뜻) 원칙]: ${g.vocabPolicy}
 - [선택지(Options) 난이도·길이]: ${g.optionStyle}
 - [어법·구문 출제 기준]: ${g.grammarTargets}`;
 }
 
-function buildSystemPrompt(type, grade = 3) {
+function buildSystemPrompt(type, grade = 3, wordGuide = null) {
   const mod = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-  const gradeBlock = buildGradeCalibrationBlock(grade);
+  const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
   return `${BASE_SYSTEM_PROMPT}\n\n${gradeBlock}\n\n${mod}`;
 }
 
@@ -884,9 +892,9 @@ const CRITIC_AUDIT_SCHEMA = {
   required: ["needs_rewrite", "audit_summary", "final_confidence", "quality_checklist"],
 };
 
-function buildCriticRefinerPrompt(type, grade = 3) {
+function buildCriticRefinerPrompt(type, grade = 3, wordGuide = null) {
   const typeManual = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-  const gradeBlock = buildGradeCalibrationBlock(grade);
+  const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
   return `당신은 한국교육과정평가원(KICE) 수능 영어 출제 본부의 [수석 검토·교정 에이전트(Critic & Self-Correction Refiner)]입니다.
 출제위원이 작성한 초안 문항에 대해 블라인드 수험생 에이전트가 문제를 푼 결과, [정답 불일치], [복수 정답/모호성 지적], 또는 [교란지·학년 수준 결함]이 발견되었습니다.
 
@@ -9376,7 +9384,8 @@ function QuestionBankModal({
    D1. 모의고사 난이도 프로파일 (학년별 · 시기별 실측)
    - mar: 2026학년도 3월 고1·고2·고3 전국연합학력평가 영어 영역 문제지를 직접 측정한 값
      (독해 18~45번 지문, 학년당 약 24개 지문. 도표·안내문은 제외하고 core 집계)
-   - sep: 9월 문제지 PDF가 입력되면 같은 방식으로 채움 (null이면 UI에서 비활성)
+   - jun: 2026학년도 6월 고1·고2 전국연합학력평가 + 2027학년도 수능 6월 모의평가(고3) 문제지 측정값
+   - sep: 2026학년도 9월 고1·고2 전국연합학력평가 + 2027학년도 수능 9월 모의평가(고3) 문제지 측정값
    - 지표: words(단어 수), avg_sent(문장당 단어), avg_wlen(평균 단어 길이),
            long9(9자 이상 단어 %), fk(Flesch-Kincaid 학년 지수), foot(하단 각주 수)
    - core는 20~24·26·29~40번 지문의 25/50/75 백분위·최소·최대 (쉬움=p25, 표준=med, 어려움=p75)
@@ -9767,7 +9776,774 @@ const EXAM_DIFFICULTY_PROFILES = {
   }
 },
   },
-  sep: null,
+  jun: {
+    label: "6월 모의고사 (고1·고2 전국연합 / 고3 평가원 모의평가 실측)",
+    source: "2026학년도 6월 고1·고2 전국연합학력평가, 2027학년도 대학수학능력시험 6월 모의평가 영어 영역 문제지",
+    grades: {
+    "1": {
+      "core": {
+        "words": {
+          "p25": 136.0,
+          "med": 148.0,
+          "p75": 158.8,
+          "min": 115,
+          "max": 189
+        },
+        "avg_sent": {
+          "p25": 18.1,
+          "med": 20.3,
+          "p75": 26.4,
+          "min": 15.1,
+          "max": 32.2
+        },
+        "avg_wlen": {
+          "p25": 4.5,
+          "med": 4.7,
+          "p75": 4.9,
+          "min": 4.11,
+          "max": 5.92
+        },
+        "long9": {
+          "p25": 7.5,
+          "med": 9.1,
+          "p75": 12.5,
+          "min": 4.8,
+          "max": 20.6
+        },
+        "fk": {
+          "p25": 9.1,
+          "med": 11.6,
+          "p75": 13.4,
+          "min": 7.8,
+          "max": 16.6
+        }
+      },
+      "foot": {
+        "mean": 1.4,
+        "max": 3,
+        "zero_ratio": 0.28
+      },
+      "groups": {
+        "general": {
+          "words": 135.1,
+          "avg_sent": 19.9,
+          "avg_wlen": 5.0,
+          "long9": 11.7,
+          "fk": 11.3,
+          "n": 7
+        },
+        "grammar": {
+          "words": 142,
+          "avg_sent": 23.7,
+          "avg_wlen": 5.2,
+          "long9": 18.3,
+          "fk": 14.3,
+          "n": 1
+        },
+        "vocab": {
+          "words": 168,
+          "avg_sent": 28.0,
+          "avg_wlen": 4.1,
+          "long9": 4.8,
+          "fk": 11.0,
+          "n": 1
+        },
+        "blank": {
+          "words": 143.8,
+          "avg_sent": 20.7,
+          "avg_wlen": 4.7,
+          "long9": 8.5,
+          "fk": 10.4,
+          "n": 4
+        },
+        "order": {
+          "words": 167,
+          "avg_sent": 24.0,
+          "avg_wlen": 4.3,
+          "long9": 6.3,
+          "fk": 10.8,
+          "n": 2
+        },
+        "insert": {
+          "words": 157,
+          "avg_sent": 21.1,
+          "avg_wlen": 5.0,
+          "long9": 12.3,
+          "fk": 12.1,
+          "n": 2
+        },
+        "summary": {
+          "words": 189,
+          "avg_sent": 31.5,
+          "avg_wlen": 4.8,
+          "long9": 12.7,
+          "fk": 16.0,
+          "n": 1
+        },
+        "long_a": {
+          "words": 213,
+          "avg_sent": 21.3,
+          "avg_wlen": 5.4,
+          "long9": 19.2,
+          "fk": 14.7,
+          "n": 1
+        },
+        "long_b": {
+          "words": 257,
+          "avg_sent": 11.7,
+          "avg_wlen": 4.8,
+          "long9": 8.9,
+          "fk": 7.7,
+          "n": 1
+        },
+        "practical": {
+          "words": 77.8,
+          "avg_sent": 11.8,
+          "avg_wlen": 4.7,
+          "long9": 7.8,
+          "fk": 7.4,
+          "n": 4
+        }
+      }
+    },
+    "2": {
+      "core": {
+        "words": {
+          "p25": 147.2,
+          "med": 163.0,
+          "p75": 172.8,
+          "min": 120,
+          "max": 178
+        },
+        "avg_sent": {
+          "p25": 16.9,
+          "med": 21.8,
+          "p75": 25.2,
+          "min": 13.3,
+          "max": 35.2
+        },
+        "avg_wlen": {
+          "p25": 4.7,
+          "med": 4.8,
+          "p75": 5.1,
+          "min": 4.23,
+          "max": 5.37
+        },
+        "long9": {
+          "p25": 9.7,
+          "med": 11.9,
+          "p75": 13.0,
+          "min": 5.1,
+          "max": 17.4
+        },
+        "fk": {
+          "p25": 10.4,
+          "med": 12.2,
+          "p75": 13.5,
+          "min": 6.2,
+          "max": 17.6
+        }
+      },
+      "foot": {
+        "mean": 0.9,
+        "max": 3,
+        "zero_ratio": 0.44
+      },
+      "groups": {
+        "general": {
+          "words": 150.4,
+          "avg_sent": 20.2,
+          "avg_wlen": 4.7,
+          "long9": 10.4,
+          "fk": 10.7,
+          "n": 7
+        },
+        "grammar": {
+          "words": 177,
+          "avg_sent": 29.5,
+          "avg_wlen": 5.1,
+          "long9": 13.0,
+          "fk": 15.9,
+          "n": 1
+        },
+        "vocab": {
+          "words": 178,
+          "avg_sent": 25.4,
+          "avg_wlen": 5.1,
+          "long9": 17.4,
+          "fk": 14.1,
+          "n": 1
+        },
+        "blank": {
+          "words": 145.5,
+          "avg_sent": 24.1,
+          "avg_wlen": 4.8,
+          "long9": 11.0,
+          "fk": 13.0,
+          "n": 4
+        },
+        "order": {
+          "words": 173.5,
+          "avg_sent": 16.9,
+          "avg_wlen": 4.8,
+          "long9": 10.4,
+          "fk": 9.2,
+          "n": 2
+        },
+        "insert": {
+          "words": 162,
+          "avg_sent": 23.1,
+          "avg_wlen": 5.3,
+          "long9": 12.9,
+          "fk": 13.9,
+          "n": 2
+        },
+        "summary": {
+          "words": 173,
+          "avg_sent": 24.7,
+          "avg_wlen": 4.7,
+          "long9": 12.7,
+          "fk": 13.7,
+          "n": 1
+        },
+        "long_a": {
+          "words": 217,
+          "avg_sent": 16.7,
+          "avg_wlen": 5.0,
+          "long9": 14.3,
+          "fk": 10.3,
+          "n": 1
+        },
+        "long_b": {
+          "words": 328,
+          "avg_sent": 10.6,
+          "avg_wlen": 4.4,
+          "long9": 4.0,
+          "fk": 5.8,
+          "n": 1
+        },
+        "practical": {
+          "words": 98,
+          "avg_sent": 13.3,
+          "avg_wlen": 4.4,
+          "long9": 7.8,
+          "fk": 7.0,
+          "n": 4
+        }
+      }
+    },
+    "3": {
+      "core": {
+        "words": {
+          "p25": 166.0,
+          "med": 170.0,
+          "p75": 181.5,
+          "min": 125,
+          "max": 193
+        },
+        "avg_sent": {
+          "p25": 20.2,
+          "med": 23.4,
+          "p75": 24.7,
+          "min": 14.3,
+          "max": 34.2
+        },
+        "avg_wlen": {
+          "p25": 5.1,
+          "med": 5.2,
+          "p75": 5.3,
+          "min": 4.56,
+          "max": 6.05
+        },
+        "long9": {
+          "p25": 13.0,
+          "med": 15.0,
+          "p75": 17.0,
+          "min": 10.5,
+          "max": 27.5
+        },
+        "fk": {
+          "p25": 12.6,
+          "med": 13.4,
+          "p75": 15.2,
+          "min": 9.0,
+          "max": 18.5
+        }
+      },
+      "foot": {
+        "mean": 1.7,
+        "max": 3,
+        "zero_ratio": 0.17
+      },
+      "groups": {
+        "general": {
+          "words": 162.4,
+          "avg_sent": 20.9,
+          "avg_wlen": 5.3,
+          "long9": 15.7,
+          "fk": 13.4,
+          "n": 7
+        },
+        "grammar": {
+          "words": 162,
+          "avg_sent": 20.2,
+          "avg_wlen": 5.3,
+          "long9": 13.0,
+          "fk": 13.4,
+          "n": 1
+        },
+        "vocab": {
+          "words": 183,
+          "avg_sent": 30.5,
+          "avg_wlen": 5.1,
+          "long9": 12.6,
+          "fk": 16.2,
+          "n": 1
+        },
+        "blank": {
+          "words": 156.8,
+          "avg_sent": 21.8,
+          "avg_wlen": 5.1,
+          "long9": 16.9,
+          "fk": 13.6,
+          "n": 4
+        },
+        "order": {
+          "words": 182,
+          "avg_sent": 23.1,
+          "avg_wlen": 5.2,
+          "long9": 17.0,
+          "fk": 13.6,
+          "n": 2
+        },
+        "insert": {
+          "words": 189,
+          "avg_sent": 23.6,
+          "avg_wlen": 5.0,
+          "long9": 13.8,
+          "fk": 13.0,
+          "n": 2
+        },
+        "summary": {
+          "words": 171,
+          "avg_sent": 34.2,
+          "avg_wlen": 5.2,
+          "long9": 16.4,
+          "fk": 18.5,
+          "n": 1
+        },
+        "long_a": {
+          "words": 250,
+          "avg_sent": 25.0,
+          "avg_wlen": 4.5,
+          "long9": 10.0,
+          "fk": 11.7,
+          "n": 1
+        },
+        "long_b": {
+          "words": 372,
+          "avg_sent": 13.8,
+          "avg_wlen": 4.5,
+          "long9": 4.6,
+          "fk": 6.8,
+          "n": 1
+        },
+        "practical": {
+          "words": 107,
+          "avg_sent": 14.3,
+          "avg_wlen": 4.7,
+          "long9": 9.9,
+          "fk": 8.7,
+          "n": 4
+        }
+      }
+    }
+  },
+  },
+  sep: {
+    label: "9월 모의고사 (고1·고2 전국연합 / 고3 평가원 모의평가 실측)",
+    source: "2026학년도 9월 고1·고2 전국연합학력평가, 2027학년도 대학수학능력시험 9월 모의평가 영어 영역 문제지",
+    grades: {
+    "1": {
+      "core": {
+        "words": {
+          "p25": 161.5,
+          "med": 165.0,
+          "p75": 172.5,
+          "min": 125,
+          "max": 208
+        },
+        "avg_sent": {
+          "p25": 16.9,
+          "med": 18.2,
+          "p75": 20.8,
+          "min": 14.9,
+          "max": 28.8
+        },
+        "avg_wlen": {
+          "p25": 4.6,
+          "med": 4.8,
+          "p75": 4.9,
+          "min": 4.4,
+          "max": 5.19
+        },
+        "long9": {
+          "p25": 8.7,
+          "med": 10.3,
+          "p75": 11.9,
+          "min": 4.9,
+          "max": 18.1
+        },
+        "fk": {
+          "p25": 9.4,
+          "med": 11.2,
+          "p75": 12.3,
+          "min": 7.6,
+          "max": 13.9
+        }
+      },
+      "foot": {
+        "mean": 1.4,
+        "max": 2,
+        "zero_ratio": 0.06
+      },
+      "groups": {
+        "general": {
+          "words": 170.7,
+          "avg_sent": 21.1,
+          "avg_wlen": 4.7,
+          "long9": 9.7,
+          "fk": 11.1,
+          "n": 7
+        },
+        "grammar": {
+          "words": 174,
+          "avg_sent": 17.4,
+          "avg_wlen": 4.9,
+          "long9": 10.9,
+          "fk": 11.2,
+          "n": 1
+        },
+        "vocab": {
+          "words": 165,
+          "avg_sent": 15.0,
+          "avg_wlen": 4.6,
+          "long9": 9.1,
+          "fk": 7.6,
+          "n": 1
+        },
+        "blank": {
+          "words": 156.8,
+          "avg_sent": 20.1,
+          "avg_wlen": 4.7,
+          "long9": 8.7,
+          "fk": 10.4,
+          "n": 4
+        },
+        "order": {
+          "words": 168,
+          "avg_sent": 16.9,
+          "avg_wlen": 5.0,
+          "long9": 14.5,
+          "fk": 10.9,
+          "n": 2
+        },
+        "insert": {
+          "words": 145,
+          "avg_sent": 19.2,
+          "avg_wlen": 5.0,
+          "long9": 12.8,
+          "fk": 11.2,
+          "n": 2
+        },
+        "summary": {
+          "words": 208,
+          "avg_sent": 18.9,
+          "avg_wlen": 5.0,
+          "long9": 16.3,
+          "fk": 12.0,
+          "n": 1
+        },
+        "long_a": {
+          "words": 221,
+          "avg_sent": 18.4,
+          "avg_wlen": 5.2,
+          "long9": 12.2,
+          "fk": 10.9,
+          "n": 1
+        },
+        "long_b": {
+          "words": 359,
+          "avg_sent": 17.1,
+          "avg_wlen": 4.1,
+          "long9": 1.1,
+          "fk": 7.1,
+          "n": 1
+        },
+        "practical": {
+          "words": 104.2,
+          "avg_sent": 12.0,
+          "avg_wlen": 5.3,
+          "long9": 13.7,
+          "fk": 9.0,
+          "n": 4
+        }
+      }
+    },
+    "2": {
+      "core": {
+        "words": {
+          "p25": 137.0,
+          "med": 160.0,
+          "p75": 170.2,
+          "min": 121,
+          "max": 185
+        },
+        "avg_sent": {
+          "p25": 18.9,
+          "med": 20.6,
+          "p75": 24.3,
+          "min": 14.7,
+          "max": 34.4
+        },
+        "avg_wlen": {
+          "p25": 4.8,
+          "med": 4.9,
+          "p75": 5.3,
+          "min": 4.3,
+          "max": 5.89
+        },
+        "long9": {
+          "p25": 10.5,
+          "med": 12.1,
+          "p75": 14.3,
+          "min": 0.8,
+          "max": 28.6
+        },
+        "fk": {
+          "p25": 10.4,
+          "med": 13.2,
+          "p75": 14.8,
+          "min": 7.9,
+          "max": 16.9
+        }
+      },
+      "foot": {
+        "mean": 1.1,
+        "max": 3,
+        "zero_ratio": 0.28
+      },
+      "groups": {
+        "general": {
+          "words": 147,
+          "avg_sent": 20.2,
+          "avg_wlen": 4.9,
+          "long9": 10.2,
+          "fk": 11.4,
+          "n": 7
+        },
+        "grammar": {
+          "words": 143,
+          "avg_sent": 20.4,
+          "avg_wlen": 4.8,
+          "long9": 10.5,
+          "fk": 11.6,
+          "n": 1
+        },
+        "vocab": {
+          "words": 183,
+          "avg_sent": 30.5,
+          "avg_wlen": 5.2,
+          "long9": 12.0,
+          "fk": 16.2,
+          "n": 1
+        },
+        "blank": {
+          "words": 158,
+          "avg_sent": 20.9,
+          "avg_wlen": 4.9,
+          "long9": 12.7,
+          "fk": 11.7,
+          "n": 4
+        },
+        "order": {
+          "words": 176,
+          "avg_sent": 27.2,
+          "avg_wlen": 5.2,
+          "long9": 13.6,
+          "fk": 15.5,
+          "n": 2
+        },
+        "insert": {
+          "words": 146.5,
+          "avg_sent": 18.9,
+          "avg_wlen": 5.7,
+          "long9": 21.5,
+          "fk": 14.4,
+          "n": 2
+        },
+        "summary": {
+          "words": 161,
+          "avg_sent": 32.2,
+          "avg_wlen": 4.7,
+          "long9": 7.5,
+          "fk": 14.7,
+          "n": 1
+        },
+        "long_a": {
+          "words": 200,
+          "avg_sent": 25.0,
+          "avg_wlen": 5.7,
+          "long9": 25.0,
+          "fk": 17.1,
+          "n": 1
+        },
+        "long_b": {
+          "words": 364,
+          "avg_sent": 17.3,
+          "avg_wlen": 4.2,
+          "long9": 3.0,
+          "fk": 7.4,
+          "n": 1
+        },
+        "practical": {
+          "words": 119.2,
+          "avg_sent": 12.7,
+          "avg_wlen": 4.8,
+          "long9": 9.0,
+          "fk": 7.6,
+          "n": 4
+        }
+      }
+    },
+    "3": {
+      "core": {
+        "words": {
+          "p25": 159.0,
+          "med": 169.5,
+          "p75": 176.2,
+          "min": 139,
+          "max": 194
+        },
+        "avg_sent": {
+          "p25": 19.9,
+          "med": 23.6,
+          "p75": 26.3,
+          "min": 12.6,
+          "max": 32.3
+        },
+        "avg_wlen": {
+          "p25": 4.8,
+          "med": 5.0,
+          "p75": 5.1,
+          "min": 4.39,
+          "max": 5.86
+        },
+        "long9": {
+          "p25": 10.1,
+          "med": 12.5,
+          "p75": 14.5,
+          "min": 7.9,
+          "max": 21.4
+        },
+        "fk": {
+          "p25": 11.9,
+          "med": 12.8,
+          "p75": 15.0,
+          "min": 7.9,
+          "max": 17.4
+        }
+      },
+      "foot": {
+        "mean": 0.8,
+        "max": 2,
+        "zero_ratio": 0.44
+      },
+      "groups": {
+        "general": {
+          "words": 162.1,
+          "avg_sent": 23.5,
+          "avg_wlen": 5.1,
+          "long9": 14.0,
+          "fk": 13.9,
+          "n": 7
+        },
+        "grammar": {
+          "words": 162,
+          "avg_sent": 18.0,
+          "avg_wlen": 5.3,
+          "long9": 14.2,
+          "fk": 11.3,
+          "n": 1
+        },
+        "vocab": {
+          "words": 171,
+          "avg_sent": 24.4,
+          "avg_wlen": 4.7,
+          "long9": 8.8,
+          "fk": 11.8,
+          "n": 1
+        },
+        "blank": {
+          "words": 166.2,
+          "avg_sent": 20.8,
+          "avg_wlen": 4.7,
+          "long9": 9.4,
+          "fk": 10.5,
+          "n": 4
+        },
+        "order": {
+          "words": 173.5,
+          "avg_sent": 23.4,
+          "avg_wlen": 5.0,
+          "long9": 10.8,
+          "fk": 13.1,
+          "n": 2
+        },
+        "insert": {
+          "words": 178,
+          "avg_sent": 25.5,
+          "avg_wlen": 5.5,
+          "long9": 18.6,
+          "fk": 16.0,
+          "n": 2
+        },
+        "summary": {
+          "words": 177,
+          "avg_sent": 22.1,
+          "avg_wlen": 4.8,
+          "long9": 13.6,
+          "fk": 12.4,
+          "n": 1
+        },
+        "long_a": {
+          "words": 243,
+          "avg_sent": 24.3,
+          "avg_wlen": 5.3,
+          "long9": 15.6,
+          "fk": 14.3,
+          "n": 1
+        },
+        "long_b": {
+          "words": 344,
+          "avg_sent": 13.8,
+          "avg_wlen": 4.2,
+          "long9": 4.4,
+          "fk": 6.3,
+          "n": 1
+        },
+        "practical": {
+          "words": 112.5,
+          "avg_sent": 14.2,
+          "avg_wlen": 4.7,
+          "long9": 7.4,
+          "fk": 7.4,
+          "n": 4
+        }
+      }
+    }
+  },
+  },
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -9775,8 +10551,9 @@ const EXAM_DIFFICULTY_PROFILES = {
    ═══════════════════════════════════════════════════════════════════════════ */
 const DIFFICULTY_SEASONS = {
   off: { label: "기존 기준 (난이도 프로파일 끔)" },
-  mar: { label: "3월 모의고사 실측" },
-  sep: { label: "9월 모의고사 (PDF 입력 후 사용 가능)" },
+  mar: { label: "3월 모의고사 실측", short: "3월", month: 3 },
+  jun: { label: "6월 모의고사 실측 (고3: 평가원 6월 모평)", short: "6월", month: 6 },
+  sep: { label: "9월 모의고사 실측 (고3: 평가원 9월 모평)", short: "9월", month: 9 },
 };
 
 const DIFFICULTY_BANDS = {
@@ -9919,7 +10696,47 @@ const DIFF_STATUS_CLS = {
 };
 const DIFF_STATUS_LABEL = { ok: "적합", low: "낮음", high: "높음" };
 
-function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
+function isDifficultySeasonAvailable(k) {
+  return k === "off" || !!EXAM_DIFFICULTY_PROFILES[k];
+}
+
+/** 수업 시기(오늘 날짜)에서 달 수로 가장 가까운 모의고사 시기. 같은 거리면 가장 최근에 치른 시험 */
+function pickDefaultDifficultySeason(date = new Date()) {
+  const m = date.getMonth() + 1;
+  let best = null;
+  Object.entries(DIFFICULTY_SEASONS).forEach(([k, v]) => {
+    if (!v.month || !isDifficultySeasonAvailable(k)) return;
+    const back = (m - v.month + 12) % 12;
+    const ahead = (v.month - m + 12) % 12;
+    const dist = Math.min(back, ahead);
+    const past = back <= ahead;
+    if (!best || dist < best.dist || (dist === best.dist && past && !best.past)) best = { key: k, dist, past };
+  });
+  return best ? best.key : "off";
+}
+
+/** 선택한 시기·학년의 지문 분량 실측 범위 (일반 / 실용문·심경 / 요약문). 시기를 끄면 null */
+function resolveWordGuide({ season, grade, band = "mid" }) {
+  if (!season || season === "off") return null;
+  const pick = (type) => {
+    const t = resolveDifficultyTarget({ season, grade, band, type });
+    if (!t) return null;
+    const w = t.metrics.words;
+    return { lo: Math.round(w.lo), hi: Math.round(w.hi), center: Math.round(w.center) };
+  };
+  const general = pick(null);
+  if (!general) return null;
+  return {
+    season,
+    short: DIFFICULTY_SEASONS[season].short,
+    label: EXAM_DIFFICULTY_PROFILES[season].label,
+    general,
+    practical: pick("purpose") || general,
+    summary: pick("summary") || general,
+  };
+}
+
+function DifficultyControls({ season, band, autoFix, onChange, autoSeason = "off", seasonManual = false, todayMonth = null }) {
   const sel = "bg-slate-950 px-2 py-1.5 rounded-lg text-xs text-white border border-slate-700 outline-none";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300" data-testid="difficulty-controls">
@@ -9931,11 +10748,32 @@ function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
         className={sel}
       >
         {Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => (
-          <option key={k} value={k} disabled={k === "sep" && !sepAvailable}>
+          <option key={k} value={k} disabled={!isDifficultySeasonAvailable(k)}>
             {v.label}
           </option>
         ))}
       </select>
+      {autoSeason !== "off" && (
+        <span
+          data-testid="difficulty-season-badge"
+          className={`px-2 py-1 rounded-full text-[11px] font-bold border ${
+            seasonManual ? "bg-amber-500/15 text-amber-200 border-amber-400/40" : "bg-emerald-500/15 text-emerald-200 border-emerald-400/40"
+          }`}
+        >
+          {seasonManual
+            ? `✋ 직접 선택 (오늘 ${todayMonth}월 기준 추천: ${DIFFICULTY_SEASONS[autoSeason].short})`
+            : `📅 오늘 ${todayMonth}월 → ${DIFFICULTY_SEASONS[autoSeason].short} 기준 자동 선택`}
+        </span>
+      )}
+      {seasonManual && autoSeason !== "off" && (
+        <button
+          type="button"
+          onClick={() => onChange({ season: autoSeason, seasonManual: false })}
+          className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-emerald-200 border border-emerald-400/30 hover:bg-slate-700 cursor-pointer"
+        >
+          자동으로 되돌리기
+        </button>
+      )}
       <select
         aria-label="난이도 수준"
         value={band}
@@ -10195,8 +11033,15 @@ export default function App() {
   const [targetGrade, setTargetGrade] = useState(
     initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
   );
+  const [autoDiffSeason] = useState(() => pickDefaultDifficultySeason(new Date()));
+  const [todayMonth] = useState(() => new Date().getMonth() + 1);
+  const [diffSeasonManual, setDiffSeasonManual] = useState(
+    Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason)
+  );
   const [diffSeason, setDiffSeason] = useState(
-    DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+    Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason)
+      ? initialPrefs.diffSeason
+      : autoDiffSeason
   );
   const [diffBand, setDiffBand] = useState(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
   const [diffAutoFix, setDiffAutoFix] = useState(initialPrefs.diffAutoFix !== undefined ? Boolean(initialPrefs.diffAutoFix) : true);
@@ -10253,10 +11098,11 @@ export default function App() {
       targetGrade,
       continuousColumnFlow,
       diffSeason,
+      diffSeasonManual,
       diffBand,
       diffAutoFix,
     });
-  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
+  }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffSeasonManual, diffBand, diffAutoFix]);
 
   useEffect(() => {
     safeSaveStorage(DRAFT_STORAGE_KEY, {
@@ -10376,6 +11222,13 @@ export default function App() {
     [questionBank, currentType, targetGrade]
   );
   const activeBenchmark = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
+  const wordGuide = useMemo(
+    () => resolveWordGuide({ season: diffSeason, grade: targetGrade, band: diffBand }),
+    [diffSeason, targetGrade, diffBand]
+  );
+  const wordIdeal = wordGuide
+    ? { lo: wordGuide.general.lo, hi: wordGuide.general.hi, min: wordGuide.general.lo - 10, max: wordGuide.general.hi + 10 }
+    : { lo: activeBenchmark.wordRange.idealMin, hi: activeBenchmark.wordRange.idealMax, min: activeBenchmark.wordRange.min, max: activeBenchmark.wordRange.max };
   const wordCount = useMemo(() => {
     const { bodyText } = splitPassageAndFootnotes(passage);
     return bodyText.trim().split(/\s+/).filter(Boolean).length;
@@ -10608,7 +11461,7 @@ export default function App() {
 
   const requestSingleQuestionAPI = useCallback(
     async (targetType, targetStem, inputPassage, signal, orchestrationDirective = "") => {
-      const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade);
+      const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade, wordGuide);
       const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
       const cleanedInputPassage = cleanPassageForTargetType(inputPassage, targetType);
       const directiveBlock = orchestrationDirective
@@ -10712,7 +11565,7 @@ export default function App() {
       });
       return safeParseJsonResponse(rawText);
     },
-    [customApiKey, targetGrade]
+    [customApiKey, targetGrade, wordGuide]
   );
 
   const requestBlindSolverAPI = useCallback(
@@ -10817,7 +11670,7 @@ export default function App() {
       signal,
       orchestrationDirective = ""
     ) => {
-      const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade);
+      const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade, wordGuide);
       const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
       const directiveNote = orchestrationDirective
         ? `\n\n[교사 특별 출제·재생성 요구 조건 (교정 시에도 반드시 유지)]:\n${orchestrationDirective}`
@@ -10871,7 +11724,7 @@ export default function App() {
       });
       return safeParseJsonResponse(rawText);
     },
-    [customApiKey, targetGrade]
+    [customApiKey, targetGrade, wordGuide]
   );
 
   const runAgenticPipeline = useCallback(
@@ -12583,8 +13436,19 @@ ${sanitizeInputText(passage, 8000)}`;
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
               <div className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300">
                 <strong className="text-emerald-300">권장 지문 길이:</strong>{" "}
-                {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}단어{" "}
-                <span className="text-slate-500">(요약 {activeBenchmark.wordRange.summary}w)</span>
+                {wordGuide ? (
+                  <>
+                    <span className="text-emerald-200 font-bold">{wordGuide.short} 실측</span> {wordIdeal.lo}~{wordIdeal.hi}단어{" "}
+                    <span className="text-slate-500">
+                      (실용문·심경 {wordGuide.practical.lo}~{wordGuide.practical.hi}w · 요약 {wordGuide.summary.lo}~{wordGuide.summary.hi}w)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}단어{" "}
+                    <span className="text-slate-500">(요약 {activeBenchmark.wordRange.summary}w)</span>
+                  </>
+                )}
               </div>
               <div className="px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300">
                 <strong className="text-emerald-300">어휘 수준:</strong> {activeBenchmark.cefr} + 기출형 *각주
@@ -13270,9 +14134,14 @@ ${sanitizeInputText(passage, 8000)}`;
                 season={diffSeason}
                 band={diffBand}
                 autoFix={diffAutoFix}
-                sepAvailable={false}
+                autoSeason={autoDiffSeason}
+                seasonManual={diffSeasonManual}
+                todayMonth={todayMonth}
                 onChange={(patch) => {
-                  if (patch.season !== undefined) setDiffSeason(patch.season);
+                  if (patch.season !== undefined) {
+                    setDiffSeason(patch.season);
+                    setDiffSeasonManual(patch.seasonManual !== undefined ? patch.seasonManual : patch.season !== autoDiffSeason);
+                  }
                   if (patch.band !== undefined) setDiffBand(patch.band);
                   if (patch.autoFix !== undefined) setDiffAutoFix(patch.autoFix);
                 }}
@@ -13320,21 +14189,21 @@ ${sanitizeInputText(passage, 8000)}`;
                   ? "✓ 새로고침해도 입력 중인 지문과 목표 학년 설정이 자동 복원됩니다."
                   : wordCount < 18
                   ? "⚠️ 최소 20단어 이상의 지문을 입력해 주세요."
-                  : wordCount < activeBenchmark.wordRange.min
-                  ? `ℹ️ ${activeBenchmark.label} 표준(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어)보다 다소 짧습니다.`
-                  : wordCount <= activeBenchmark.wordRange.max
-                  ? `✓ ${activeBenchmark.label} 기출 적정 분량(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어) 범위에 부합합니다.`
-                  : `ℹ️ ${activeBenchmark.label} 표준(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}단어)보다 긴 장문 지문입니다.`}
+                  : wordCount < wordIdeal.min
+                  ? `ℹ️ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 표준(${wordIdeal.lo}~${wordIdeal.hi}단어)보다 다소 짧습니다.`
+                  : wordCount <= wordIdeal.max
+                  ? `✓ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 기출 적정 분량(${wordIdeal.lo}~${wordIdeal.hi}단어) 범위에 부합합니다.`
+                  : `ℹ️ ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} 표준(${wordIdeal.lo}~${wordIdeal.hi}단어)보다 긴 장문 지문입니다.`}
               </span>
               <span
                 className={`font-mono font-extrabold px-2 py-0.5 rounded ${
-                  wordCount >= activeBenchmark.wordRange.min &&
-                  wordCount <= activeBenchmark.wordRange.max
+                  wordCount >= wordIdeal.min &&
+                  wordCount <= wordIdeal.max
                     ? "bg-emerald-500/15 text-emerald-300"
                     : "text-slate-300"
                 }`}
               >
-                본문 {wordCount} words (권장 {activeBenchmark.wordRange.idealMin}~{activeBenchmark.wordRange.idealMax}w)
+                본문 {wordCount} words (권장 {wordIdeal.lo}~{wordIdeal.hi}w)
               </span>
             </div>
 

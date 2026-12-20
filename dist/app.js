@@ -14636,14 +14636,782 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         }
       }
     },
-    sep: null
+    jun: {
+      label: "6\uC6D4 \uBAA8\uC758\uACE0\uC0AC (\uACE01\xB7\uACE02 \uC804\uAD6D\uC5F0\uD569 / \uACE03 \uD3C9\uAC00\uC6D0 \uBAA8\uC758\uD3C9\uAC00 \uC2E4\uCE21)",
+      source: "2026\uD559\uB144\uB3C4 6\uC6D4 \uACE01\xB7\uACE02 \uC804\uAD6D\uC5F0\uD569\uD559\uB825\uD3C9\uAC00, 2027\uD559\uB144\uB3C4 \uB300\uD559\uC218\uD559\uB2A5\uB825\uC2DC\uD5D8 6\uC6D4 \uBAA8\uC758\uD3C9\uAC00 \uC601\uC5B4 \uC601\uC5ED \uBB38\uC81C\uC9C0",
+      grades: {
+        "1": {
+          "core": {
+            "words": {
+              "p25": 136,
+              "med": 148,
+              "p75": 158.8,
+              "min": 115,
+              "max": 189
+            },
+            "avg_sent": {
+              "p25": 18.1,
+              "med": 20.3,
+              "p75": 26.4,
+              "min": 15.1,
+              "max": 32.2
+            },
+            "avg_wlen": {
+              "p25": 4.5,
+              "med": 4.7,
+              "p75": 4.9,
+              "min": 4.11,
+              "max": 5.92
+            },
+            "long9": {
+              "p25": 7.5,
+              "med": 9.1,
+              "p75": 12.5,
+              "min": 4.8,
+              "max": 20.6
+            },
+            "fk": {
+              "p25": 9.1,
+              "med": 11.6,
+              "p75": 13.4,
+              "min": 7.8,
+              "max": 16.6
+            }
+          },
+          "foot": {
+            "mean": 1.4,
+            "max": 3,
+            "zero_ratio": 0.28
+          },
+          "groups": {
+            "general": {
+              "words": 135.1,
+              "avg_sent": 19.9,
+              "avg_wlen": 5,
+              "long9": 11.7,
+              "fk": 11.3,
+              "n": 7
+            },
+            "grammar": {
+              "words": 142,
+              "avg_sent": 23.7,
+              "avg_wlen": 5.2,
+              "long9": 18.3,
+              "fk": 14.3,
+              "n": 1
+            },
+            "vocab": {
+              "words": 168,
+              "avg_sent": 28,
+              "avg_wlen": 4.1,
+              "long9": 4.8,
+              "fk": 11,
+              "n": 1
+            },
+            "blank": {
+              "words": 143.8,
+              "avg_sent": 20.7,
+              "avg_wlen": 4.7,
+              "long9": 8.5,
+              "fk": 10.4,
+              "n": 4
+            },
+            "order": {
+              "words": 167,
+              "avg_sent": 24,
+              "avg_wlen": 4.3,
+              "long9": 6.3,
+              "fk": 10.8,
+              "n": 2
+            },
+            "insert": {
+              "words": 157,
+              "avg_sent": 21.1,
+              "avg_wlen": 5,
+              "long9": 12.3,
+              "fk": 12.1,
+              "n": 2
+            },
+            "summary": {
+              "words": 189,
+              "avg_sent": 31.5,
+              "avg_wlen": 4.8,
+              "long9": 12.7,
+              "fk": 16,
+              "n": 1
+            },
+            "long_a": {
+              "words": 213,
+              "avg_sent": 21.3,
+              "avg_wlen": 5.4,
+              "long9": 19.2,
+              "fk": 14.7,
+              "n": 1
+            },
+            "long_b": {
+              "words": 257,
+              "avg_sent": 11.7,
+              "avg_wlen": 4.8,
+              "long9": 8.9,
+              "fk": 7.7,
+              "n": 1
+            },
+            "practical": {
+              "words": 77.8,
+              "avg_sent": 11.8,
+              "avg_wlen": 4.7,
+              "long9": 7.8,
+              "fk": 7.4,
+              "n": 4
+            }
+          }
+        },
+        "2": {
+          "core": {
+            "words": {
+              "p25": 147.2,
+              "med": 163,
+              "p75": 172.8,
+              "min": 120,
+              "max": 178
+            },
+            "avg_sent": {
+              "p25": 16.9,
+              "med": 21.8,
+              "p75": 25.2,
+              "min": 13.3,
+              "max": 35.2
+            },
+            "avg_wlen": {
+              "p25": 4.7,
+              "med": 4.8,
+              "p75": 5.1,
+              "min": 4.23,
+              "max": 5.37
+            },
+            "long9": {
+              "p25": 9.7,
+              "med": 11.9,
+              "p75": 13,
+              "min": 5.1,
+              "max": 17.4
+            },
+            "fk": {
+              "p25": 10.4,
+              "med": 12.2,
+              "p75": 13.5,
+              "min": 6.2,
+              "max": 17.6
+            }
+          },
+          "foot": {
+            "mean": 0.9,
+            "max": 3,
+            "zero_ratio": 0.44
+          },
+          "groups": {
+            "general": {
+              "words": 150.4,
+              "avg_sent": 20.2,
+              "avg_wlen": 4.7,
+              "long9": 10.4,
+              "fk": 10.7,
+              "n": 7
+            },
+            "grammar": {
+              "words": 177,
+              "avg_sent": 29.5,
+              "avg_wlen": 5.1,
+              "long9": 13,
+              "fk": 15.9,
+              "n": 1
+            },
+            "vocab": {
+              "words": 178,
+              "avg_sent": 25.4,
+              "avg_wlen": 5.1,
+              "long9": 17.4,
+              "fk": 14.1,
+              "n": 1
+            },
+            "blank": {
+              "words": 145.5,
+              "avg_sent": 24.1,
+              "avg_wlen": 4.8,
+              "long9": 11,
+              "fk": 13,
+              "n": 4
+            },
+            "order": {
+              "words": 173.5,
+              "avg_sent": 16.9,
+              "avg_wlen": 4.8,
+              "long9": 10.4,
+              "fk": 9.2,
+              "n": 2
+            },
+            "insert": {
+              "words": 162,
+              "avg_sent": 23.1,
+              "avg_wlen": 5.3,
+              "long9": 12.9,
+              "fk": 13.9,
+              "n": 2
+            },
+            "summary": {
+              "words": 173,
+              "avg_sent": 24.7,
+              "avg_wlen": 4.7,
+              "long9": 12.7,
+              "fk": 13.7,
+              "n": 1
+            },
+            "long_a": {
+              "words": 217,
+              "avg_sent": 16.7,
+              "avg_wlen": 5,
+              "long9": 14.3,
+              "fk": 10.3,
+              "n": 1
+            },
+            "long_b": {
+              "words": 328,
+              "avg_sent": 10.6,
+              "avg_wlen": 4.4,
+              "long9": 4,
+              "fk": 5.8,
+              "n": 1
+            },
+            "practical": {
+              "words": 98,
+              "avg_sent": 13.3,
+              "avg_wlen": 4.4,
+              "long9": 7.8,
+              "fk": 7,
+              "n": 4
+            }
+          }
+        },
+        "3": {
+          "core": {
+            "words": {
+              "p25": 166,
+              "med": 170,
+              "p75": 181.5,
+              "min": 125,
+              "max": 193
+            },
+            "avg_sent": {
+              "p25": 20.2,
+              "med": 23.4,
+              "p75": 24.7,
+              "min": 14.3,
+              "max": 34.2
+            },
+            "avg_wlen": {
+              "p25": 5.1,
+              "med": 5.2,
+              "p75": 5.3,
+              "min": 4.56,
+              "max": 6.05
+            },
+            "long9": {
+              "p25": 13,
+              "med": 15,
+              "p75": 17,
+              "min": 10.5,
+              "max": 27.5
+            },
+            "fk": {
+              "p25": 12.6,
+              "med": 13.4,
+              "p75": 15.2,
+              "min": 9,
+              "max": 18.5
+            }
+          },
+          "foot": {
+            "mean": 1.7,
+            "max": 3,
+            "zero_ratio": 0.17
+          },
+          "groups": {
+            "general": {
+              "words": 162.4,
+              "avg_sent": 20.9,
+              "avg_wlen": 5.3,
+              "long9": 15.7,
+              "fk": 13.4,
+              "n": 7
+            },
+            "grammar": {
+              "words": 162,
+              "avg_sent": 20.2,
+              "avg_wlen": 5.3,
+              "long9": 13,
+              "fk": 13.4,
+              "n": 1
+            },
+            "vocab": {
+              "words": 183,
+              "avg_sent": 30.5,
+              "avg_wlen": 5.1,
+              "long9": 12.6,
+              "fk": 16.2,
+              "n": 1
+            },
+            "blank": {
+              "words": 156.8,
+              "avg_sent": 21.8,
+              "avg_wlen": 5.1,
+              "long9": 16.9,
+              "fk": 13.6,
+              "n": 4
+            },
+            "order": {
+              "words": 182,
+              "avg_sent": 23.1,
+              "avg_wlen": 5.2,
+              "long9": 17,
+              "fk": 13.6,
+              "n": 2
+            },
+            "insert": {
+              "words": 189,
+              "avg_sent": 23.6,
+              "avg_wlen": 5,
+              "long9": 13.8,
+              "fk": 13,
+              "n": 2
+            },
+            "summary": {
+              "words": 171,
+              "avg_sent": 34.2,
+              "avg_wlen": 5.2,
+              "long9": 16.4,
+              "fk": 18.5,
+              "n": 1
+            },
+            "long_a": {
+              "words": 250,
+              "avg_sent": 25,
+              "avg_wlen": 4.5,
+              "long9": 10,
+              "fk": 11.7,
+              "n": 1
+            },
+            "long_b": {
+              "words": 372,
+              "avg_sent": 13.8,
+              "avg_wlen": 4.5,
+              "long9": 4.6,
+              "fk": 6.8,
+              "n": 1
+            },
+            "practical": {
+              "words": 107,
+              "avg_sent": 14.3,
+              "avg_wlen": 4.7,
+              "long9": 9.9,
+              "fk": 8.7,
+              "n": 4
+            }
+          }
+        }
+      }
+    },
+    sep: {
+      label: "9\uC6D4 \uBAA8\uC758\uACE0\uC0AC (\uACE01\xB7\uACE02 \uC804\uAD6D\uC5F0\uD569 / \uACE03 \uD3C9\uAC00\uC6D0 \uBAA8\uC758\uD3C9\uAC00 \uC2E4\uCE21)",
+      source: "2026\uD559\uB144\uB3C4 9\uC6D4 \uACE01\xB7\uACE02 \uC804\uAD6D\uC5F0\uD569\uD559\uB825\uD3C9\uAC00, 2027\uD559\uB144\uB3C4 \uB300\uD559\uC218\uD559\uB2A5\uB825\uC2DC\uD5D8 9\uC6D4 \uBAA8\uC758\uD3C9\uAC00 \uC601\uC5B4 \uC601\uC5ED \uBB38\uC81C\uC9C0",
+      grades: {
+        "1": {
+          "core": {
+            "words": {
+              "p25": 161.5,
+              "med": 165,
+              "p75": 172.5,
+              "min": 125,
+              "max": 208
+            },
+            "avg_sent": {
+              "p25": 16.9,
+              "med": 18.2,
+              "p75": 20.8,
+              "min": 14.9,
+              "max": 28.8
+            },
+            "avg_wlen": {
+              "p25": 4.6,
+              "med": 4.8,
+              "p75": 4.9,
+              "min": 4.4,
+              "max": 5.19
+            },
+            "long9": {
+              "p25": 8.7,
+              "med": 10.3,
+              "p75": 11.9,
+              "min": 4.9,
+              "max": 18.1
+            },
+            "fk": {
+              "p25": 9.4,
+              "med": 11.2,
+              "p75": 12.3,
+              "min": 7.6,
+              "max": 13.9
+            }
+          },
+          "foot": {
+            "mean": 1.4,
+            "max": 2,
+            "zero_ratio": 0.06
+          },
+          "groups": {
+            "general": {
+              "words": 170.7,
+              "avg_sent": 21.1,
+              "avg_wlen": 4.7,
+              "long9": 9.7,
+              "fk": 11.1,
+              "n": 7
+            },
+            "grammar": {
+              "words": 174,
+              "avg_sent": 17.4,
+              "avg_wlen": 4.9,
+              "long9": 10.9,
+              "fk": 11.2,
+              "n": 1
+            },
+            "vocab": {
+              "words": 165,
+              "avg_sent": 15,
+              "avg_wlen": 4.6,
+              "long9": 9.1,
+              "fk": 7.6,
+              "n": 1
+            },
+            "blank": {
+              "words": 156.8,
+              "avg_sent": 20.1,
+              "avg_wlen": 4.7,
+              "long9": 8.7,
+              "fk": 10.4,
+              "n": 4
+            },
+            "order": {
+              "words": 168,
+              "avg_sent": 16.9,
+              "avg_wlen": 5,
+              "long9": 14.5,
+              "fk": 10.9,
+              "n": 2
+            },
+            "insert": {
+              "words": 145,
+              "avg_sent": 19.2,
+              "avg_wlen": 5,
+              "long9": 12.8,
+              "fk": 11.2,
+              "n": 2
+            },
+            "summary": {
+              "words": 208,
+              "avg_sent": 18.9,
+              "avg_wlen": 5,
+              "long9": 16.3,
+              "fk": 12,
+              "n": 1
+            },
+            "long_a": {
+              "words": 221,
+              "avg_sent": 18.4,
+              "avg_wlen": 5.2,
+              "long9": 12.2,
+              "fk": 10.9,
+              "n": 1
+            },
+            "long_b": {
+              "words": 359,
+              "avg_sent": 17.1,
+              "avg_wlen": 4.1,
+              "long9": 1.1,
+              "fk": 7.1,
+              "n": 1
+            },
+            "practical": {
+              "words": 104.2,
+              "avg_sent": 12,
+              "avg_wlen": 5.3,
+              "long9": 13.7,
+              "fk": 9,
+              "n": 4
+            }
+          }
+        },
+        "2": {
+          "core": {
+            "words": {
+              "p25": 137,
+              "med": 160,
+              "p75": 170.2,
+              "min": 121,
+              "max": 185
+            },
+            "avg_sent": {
+              "p25": 18.9,
+              "med": 20.6,
+              "p75": 24.3,
+              "min": 14.7,
+              "max": 34.4
+            },
+            "avg_wlen": {
+              "p25": 4.8,
+              "med": 4.9,
+              "p75": 5.3,
+              "min": 4.3,
+              "max": 5.89
+            },
+            "long9": {
+              "p25": 10.5,
+              "med": 12.1,
+              "p75": 14.3,
+              "min": 0.8,
+              "max": 28.6
+            },
+            "fk": {
+              "p25": 10.4,
+              "med": 13.2,
+              "p75": 14.8,
+              "min": 7.9,
+              "max": 16.9
+            }
+          },
+          "foot": {
+            "mean": 1.1,
+            "max": 3,
+            "zero_ratio": 0.28
+          },
+          "groups": {
+            "general": {
+              "words": 147,
+              "avg_sent": 20.2,
+              "avg_wlen": 4.9,
+              "long9": 10.2,
+              "fk": 11.4,
+              "n": 7
+            },
+            "grammar": {
+              "words": 143,
+              "avg_sent": 20.4,
+              "avg_wlen": 4.8,
+              "long9": 10.5,
+              "fk": 11.6,
+              "n": 1
+            },
+            "vocab": {
+              "words": 183,
+              "avg_sent": 30.5,
+              "avg_wlen": 5.2,
+              "long9": 12,
+              "fk": 16.2,
+              "n": 1
+            },
+            "blank": {
+              "words": 158,
+              "avg_sent": 20.9,
+              "avg_wlen": 4.9,
+              "long9": 12.7,
+              "fk": 11.7,
+              "n": 4
+            },
+            "order": {
+              "words": 176,
+              "avg_sent": 27.2,
+              "avg_wlen": 5.2,
+              "long9": 13.6,
+              "fk": 15.5,
+              "n": 2
+            },
+            "insert": {
+              "words": 146.5,
+              "avg_sent": 18.9,
+              "avg_wlen": 5.7,
+              "long9": 21.5,
+              "fk": 14.4,
+              "n": 2
+            },
+            "summary": {
+              "words": 161,
+              "avg_sent": 32.2,
+              "avg_wlen": 4.7,
+              "long9": 7.5,
+              "fk": 14.7,
+              "n": 1
+            },
+            "long_a": {
+              "words": 200,
+              "avg_sent": 25,
+              "avg_wlen": 5.7,
+              "long9": 25,
+              "fk": 17.1,
+              "n": 1
+            },
+            "long_b": {
+              "words": 364,
+              "avg_sent": 17.3,
+              "avg_wlen": 4.2,
+              "long9": 3,
+              "fk": 7.4,
+              "n": 1
+            },
+            "practical": {
+              "words": 119.2,
+              "avg_sent": 12.7,
+              "avg_wlen": 4.8,
+              "long9": 9,
+              "fk": 7.6,
+              "n": 4
+            }
+          }
+        },
+        "3": {
+          "core": {
+            "words": {
+              "p25": 159,
+              "med": 169.5,
+              "p75": 176.2,
+              "min": 139,
+              "max": 194
+            },
+            "avg_sent": {
+              "p25": 19.9,
+              "med": 23.6,
+              "p75": 26.3,
+              "min": 12.6,
+              "max": 32.3
+            },
+            "avg_wlen": {
+              "p25": 4.8,
+              "med": 5,
+              "p75": 5.1,
+              "min": 4.39,
+              "max": 5.86
+            },
+            "long9": {
+              "p25": 10.1,
+              "med": 12.5,
+              "p75": 14.5,
+              "min": 7.9,
+              "max": 21.4
+            },
+            "fk": {
+              "p25": 11.9,
+              "med": 12.8,
+              "p75": 15,
+              "min": 7.9,
+              "max": 17.4
+            }
+          },
+          "foot": {
+            "mean": 0.8,
+            "max": 2,
+            "zero_ratio": 0.44
+          },
+          "groups": {
+            "general": {
+              "words": 162.1,
+              "avg_sent": 23.5,
+              "avg_wlen": 5.1,
+              "long9": 14,
+              "fk": 13.9,
+              "n": 7
+            },
+            "grammar": {
+              "words": 162,
+              "avg_sent": 18,
+              "avg_wlen": 5.3,
+              "long9": 14.2,
+              "fk": 11.3,
+              "n": 1
+            },
+            "vocab": {
+              "words": 171,
+              "avg_sent": 24.4,
+              "avg_wlen": 4.7,
+              "long9": 8.8,
+              "fk": 11.8,
+              "n": 1
+            },
+            "blank": {
+              "words": 166.2,
+              "avg_sent": 20.8,
+              "avg_wlen": 4.7,
+              "long9": 9.4,
+              "fk": 10.5,
+              "n": 4
+            },
+            "order": {
+              "words": 173.5,
+              "avg_sent": 23.4,
+              "avg_wlen": 5,
+              "long9": 10.8,
+              "fk": 13.1,
+              "n": 2
+            },
+            "insert": {
+              "words": 178,
+              "avg_sent": 25.5,
+              "avg_wlen": 5.5,
+              "long9": 18.6,
+              "fk": 16,
+              "n": 2
+            },
+            "summary": {
+              "words": 177,
+              "avg_sent": 22.1,
+              "avg_wlen": 4.8,
+              "long9": 13.6,
+              "fk": 12.4,
+              "n": 1
+            },
+            "long_a": {
+              "words": 243,
+              "avg_sent": 24.3,
+              "avg_wlen": 5.3,
+              "long9": 15.6,
+              "fk": 14.3,
+              "n": 1
+            },
+            "long_b": {
+              "words": 344,
+              "avg_sent": 13.8,
+              "avg_wlen": 4.2,
+              "long9": 4.4,
+              "fk": 6.3,
+              "n": 1
+            },
+            "practical": {
+              "words": 112.5,
+              "avg_sent": 14.2,
+              "avg_wlen": 4.7,
+              "long9": 7.4,
+              "fk": 7.4,
+              "n": 4
+            }
+          }
+        }
+      }
+    }
   };
 
   // src/features/difficulty.jsx
   var DIFFICULTY_SEASONS = {
     off: { label: "\uAE30\uC874 \uAE30\uC900 (\uB09C\uC774\uB3C4 \uD504\uB85C\uD30C\uC77C \uB054)" },
-    mar: { label: "3\uC6D4 \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21" },
-    sep: { label: "9\uC6D4 \uBAA8\uC758\uACE0\uC0AC (PDF \uC785\uB825 \uD6C4 \uC0AC\uC6A9 \uAC00\uB2A5)" }
+    mar: { label: "3\uC6D4 \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21", short: "3\uC6D4", month: 3 },
+    jun: { label: "6\uC6D4 \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21 (\uACE03: \uD3C9\uAC00\uC6D0 6\uC6D4 \uBAA8\uD3C9)", short: "6\uC6D4", month: 6 },
+    sep: { label: "9\uC6D4 \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21 (\uACE03: \uD3C9\uAC00\uC6D0 9\uC6D4 \uBAA8\uD3C9)", short: "9\uC6D4", month: 9 }
   };
   var DIFFICULTY_BANDS = {
     easy: { label: "\uC26C\uC6C0", shift: "p25", hint: "\uD574\uB2F9 \uC2DC\uD5D8 \uC9C0\uBB38\uC758 \uD558\uC704 25% \uC218\uC900" },
@@ -14782,7 +15550,42 @@ ${text}`;
     high: "text-amber-300"
   };
   var DIFF_STATUS_LABEL = { ok: "\uC801\uD569", low: "\uB0AE\uC74C", high: "\uB192\uC74C" };
-  function DifficultyControls({ season, band, autoFix, onChange, sepAvailable }) {
+  function isDifficultySeasonAvailable(k) {
+    return k === "off" || !!EXAM_DIFFICULTY_PROFILES[k];
+  }
+  function pickDefaultDifficultySeason(date = /* @__PURE__ */ new Date()) {
+    const m = date.getMonth() + 1;
+    let best = null;
+    Object.entries(DIFFICULTY_SEASONS).forEach(([k, v]) => {
+      if (!v.month || !isDifficultySeasonAvailable(k)) return;
+      const back = (m - v.month + 12) % 12;
+      const ahead = (v.month - m + 12) % 12;
+      const dist = Math.min(back, ahead);
+      const past = back <= ahead;
+      if (!best || dist < best.dist || dist === best.dist && past && !best.past) best = { key: k, dist, past };
+    });
+    return best ? best.key : "off";
+  }
+  function resolveWordGuide({ season, grade, band = "mid" }) {
+    if (!season || season === "off") return null;
+    const pick = (type) => {
+      const t = resolveDifficultyTarget({ season, grade, band, type });
+      if (!t) return null;
+      const w = t.metrics.words;
+      return { lo: Math.round(w.lo), hi: Math.round(w.hi), center: Math.round(w.center) };
+    };
+    const general = pick(null);
+    if (!general) return null;
+    return {
+      season,
+      short: DIFFICULTY_SEASONS[season].short,
+      label: EXAM_DIFFICULTY_PROFILES[season].label,
+      general,
+      practical: pick("purpose") || general,
+      summary: pick("summary") || general
+    };
+  }
+  function DifficultyControls({ season, band, autoFix, onChange, autoSeason = "off", seasonManual = false, todayMonth = null }) {
     const sel = "bg-slate-950 px-2 py-1.5 rounded-lg text-xs text-white border border-slate-700 outline-none";
     return /* @__PURE__ */ import_react26.default.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs text-slate-300", "data-testid": "difficulty-controls" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "font-bold text-blue-200" }, "\u{1F39A}\uFE0F \uB09C\uC774\uB3C4 \uAE30\uC900"), /* @__PURE__ */ import_react26.default.createElement(
       "select",
@@ -14792,7 +15595,22 @@ ${text}`;
         onChange: (e) => onChange({ season: e.target.value }),
         className: sel
       },
-      Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => /* @__PURE__ */ import_react26.default.createElement("option", { key: k, value: k, disabled: k === "sep" && !sepAvailable }, v.label))
+      Object.entries(DIFFICULTY_SEASONS).map(([k, v]) => /* @__PURE__ */ import_react26.default.createElement("option", { key: k, value: k, disabled: !isDifficultySeasonAvailable(k) }, v.label))
+    ), autoSeason !== "off" && /* @__PURE__ */ import_react26.default.createElement(
+      "span",
+      {
+        "data-testid": "difficulty-season-badge",
+        className: `px-2 py-1 rounded-full text-[11px] font-bold border ${seasonManual ? "bg-amber-500/15 text-amber-200 border-amber-400/40" : "bg-emerald-500/15 text-emerald-200 border-emerald-400/40"}`
+      },
+      seasonManual ? `\u270B \uC9C1\uC811 \uC120\uD0DD (\uC624\uB298 ${todayMonth}\uC6D4 \uAE30\uC900 \uCD94\uCC9C: ${DIFFICULTY_SEASONS[autoSeason].short})` : `\u{1F4C5} \uC624\uB298 ${todayMonth}\uC6D4 \u2192 ${DIFFICULTY_SEASONS[autoSeason].short} \uAE30\uC900 \uC790\uB3D9 \uC120\uD0DD`
+    ), seasonManual && autoSeason !== "off" && /* @__PURE__ */ import_react26.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => onChange({ season: autoSeason, seasonManual: false }),
+        className: "px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-emerald-200 border border-emerald-400/30 hover:bg-slate-700 cursor-pointer"
+      },
+      "\uC790\uB3D9\uC73C\uB85C \uB418\uB3CC\uB9AC\uAE30"
     ), /* @__PURE__ */ import_react26.default.createElement(
       "select",
       {
@@ -14921,18 +15739,25 @@ ${text}`;
     custom: `<\uC720\uD615 \uB9E4\uB274\uC5BC: \uAD50\uC0AC \uC9C1\uC811 \uC785\uB825 \uBC1C\uBB38>
 - \uC785\uB825\uB41C [\uB2E8\uC11C (\uBC1C\uBB38)]\uC758 \uC9C0\uC2DC \uC0AC\uD56D\uC744 \uCD5C\uC6B0\uC120\uC73C\uB85C \uBD84\uC11D\uD558\uC5EC \uC218\uB2A5 \uD45C\uC900 5\uC9C0\uC120\uB2E4 \uBB38\uD56D\uACFC \uC815\uBC00 \uD574\uC124\uC744 \uC0DD\uC131\uD558\uC2ED\uC2DC\uC624.`
   };
-  function buildGradeCalibrationBlock(grade = 3) {
+  function buildWordGuideText(g, wordGuide) {
+    if (!wordGuide) {
+      return `\uC77C\uBC18 \uB3C5\uD574 ${g.wordRange.idealMin}~${g.wordRange.idealMax}\uB2E8\uC5B4 (\uC2E4\uC6A9\uBB38\xB7\uC2EC\uACBD ${g.wordRange.practical}\uB2E8\uC5B4, \uC694\uC57D\uBB38 \uBCF8\uBB38 ${g.wordRange.summary}\uB2E8\uC5B4)`;
+    }
+    const r = (x) => `${x.lo}~${x.hi}`;
+    return `\uC77C\uBC18 \uB3C5\uD574 ${r(wordGuide.general)}\uB2E8\uC5B4 (\uC2E4\uC6A9\uBB38\xB7\uC2EC\uACBD ${r(wordGuide.practical)}\uB2E8\uC5B4, \uC694\uC57D\uBB38 \uBCF8\uBB38 ${r(wordGuide.summary)}\uB2E8\uC5B4) \u2014 ${wordGuide.short} \uBAA8\uC758\uACE0\uC0AC \uC2E4\uCE21`;
+  }
+  function buildGradeCalibrationBlock(grade = 3, wordGuide = null) {
     const g = GRADE_BENCHMARKS[grade] || GRADE_BENCHMARKS[3];
     return `<\uBAA9\uD45C \uD559\uB144\xB7\uC2DC\uD5D8 \uC218\uC900 \uAE30\uC900: ${g.label} (${g.examRef} \uAE30\uC900 / ${g.cefr})>
-- [\uC9C0\uBB38\xB7\uBB38\uD56D \uC801\uC815 \uBD84\uB7C9]: \uC77C\uBC18 \uB3C5\uD574 ${g.wordRange.idealMin}~${g.wordRange.idealMax}\uB2E8\uC5B4 (\uC2E4\uC6A9\uBB38\xB7\uC2EC\uACBD ${g.wordRange.practical}\uB2E8\uC5B4, \uC694\uC57D\uBB38 \uBCF8\uBB38 ${g.wordRange.summary}\uB2E8\uC5B4)
+- [\uC9C0\uBB38\xB7\uBB38\uD56D \uC801\uC815 \uBD84\uB7C9]: ${buildWordGuideText(g, wordGuide)}
 - [\uD1B5\uC0AC\xB7\uBB38\uC7A5 \uBCF5\uC7A1\uB3C4]: ${g.sentenceWords}
 - [\uC5B4\uD718 \uCC9C\uC7A5 \uBC0F \uAC01\uC8FC(* \uB2E8\uC5B4: \uB73B) \uC6D0\uCE59]: ${g.vocabPolicy}
 - [\uC120\uD0DD\uC9C0(Options) \uB09C\uC774\uB3C4\xB7\uAE38\uC774]: ${g.optionStyle}
 - [\uC5B4\uBC95\xB7\uAD6C\uBB38 \uCD9C\uC81C \uAE30\uC900]: ${g.grammarTargets}`;
   }
-  function buildSystemPrompt(type, grade = 3) {
+  function buildSystemPrompt(type, grade = 3, wordGuide = null) {
     const mod = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-    const gradeBlock = buildGradeCalibrationBlock(grade);
+    const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
     return `${BASE_SYSTEM_PROMPT}
 
 ${gradeBlock}
@@ -15048,9 +15873,9 @@ ${mod}`;
     },
     required: ["needs_rewrite", "audit_summary", "final_confidence", "quality_checklist"]
   };
-  function buildCriticRefinerPrompt(type, grade = 3) {
+  function buildCriticRefinerPrompt(type, grade = 3, wordGuide = null) {
     const typeManual = TYPE_PROMPT_MODULES[type] || TYPE_PROMPT_MODULES.custom;
-    const gradeBlock = buildGradeCalibrationBlock(grade);
+    const gradeBlock = buildGradeCalibrationBlock(grade, wordGuide);
     return `\uB2F9\uC2E0\uC740 \uD55C\uAD6D\uAD50\uC721\uACFC\uC815\uD3C9\uAC00\uC6D0(KICE) \uC218\uB2A5 \uC601\uC5B4 \uCD9C\uC81C \uBCF8\uBD80\uC758 [\uC218\uC11D \uAC80\uD1A0\xB7\uAD50\uC815 \uC5D0\uC774\uC804\uD2B8(Critic & Self-Correction Refiner)]\uC785\uB2C8\uB2E4.
 \uCD9C\uC81C\uC704\uC6D0\uC774 \uC791\uC131\uD55C \uCD08\uC548 \uBB38\uD56D\uC5D0 \uB300\uD574 \uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD \uC5D0\uC774\uC804\uD2B8\uAC00 \uBB38\uC81C\uB97C \uD47C \uACB0\uACFC, [\uC815\uB2F5 \uBD88\uC77C\uCE58], [\uBCF5\uC218 \uC815\uB2F5/\uBAA8\uD638\uC131 \uC9C0\uC801], \uB610\uB294 [\uAD50\uB780\uC9C0\xB7\uD559\uB144 \uC218\uC900 \uACB0\uD568]\uC774 \uBC1C\uACAC\uB418\uC5C8\uC2B5\uB2C8\uB2E4.
 
@@ -15394,8 +16219,13 @@ ${draft.summary_sentence}
     const [targetGrade, setTargetGrade] = (0, import_react30.useState)(
       initialDraft?.targetGrade ?? initialPrefs?.targetGrade ?? 3
     );
+    const [autoDiffSeason] = (0, import_react30.useState)(() => pickDefaultDifficultySeason(/* @__PURE__ */ new Date()));
+    const [todayMonth] = (0, import_react30.useState)(() => (/* @__PURE__ */ new Date()).getMonth() + 1);
+    const [diffSeasonManual, setDiffSeasonManual] = (0, import_react30.useState)(
+      Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason)
+    );
     const [diffSeason, setDiffSeason] = (0, import_react30.useState)(
-      DIFFICULTY_SEASONS[initialPrefs.diffSeason] && initialPrefs.diffSeason !== "sep" ? initialPrefs.diffSeason : "mar"
+      Boolean(initialPrefs.diffSeasonManual) && DIFFICULTY_SEASONS[initialPrefs.diffSeason] && isDifficultySeasonAvailable(initialPrefs.diffSeason) ? initialPrefs.diffSeason : autoDiffSeason
     );
     const [diffBand, setDiffBand] = (0, import_react30.useState)(DIFFICULTY_BANDS[initialPrefs.diffBand] ? initialPrefs.diffBand : "mid");
     const [diffAutoFix, setDiffAutoFix] = (0, import_react30.useState)(initialPrefs.diffAutoFix !== void 0 ? Boolean(initialPrefs.diffAutoFix) : true);
@@ -15442,10 +16272,11 @@ ${draft.summary_sentence}
         targetGrade,
         continuousColumnFlow,
         diffSeason,
+        diffSeasonManual,
         diffBand,
         diffAutoFix
       });
-    }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffBand, diffAutoFix]);
+    }, [largeText, darkMode, agenticMode, pipelineLevel, fieldTargetBand, targetGrade, continuousColumnFlow, diffSeason, diffSeasonManual, diffBand, diffAutoFix]);
     (0, import_react30.useEffect)(() => {
       safeSaveStorage(DRAFT_STORAGE_KEY, {
         generationMode,
@@ -15550,6 +16381,11 @@ ${draft.summary_sentence}
       [questionBank, currentType, targetGrade]
     );
     const activeBenchmark = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
+    const wordGuide = (0, import_react30.useMemo)(
+      () => resolveWordGuide({ season: diffSeason, grade: targetGrade, band: diffBand }),
+      [diffSeason, targetGrade, diffBand]
+    );
+    const wordIdeal = wordGuide ? { lo: wordGuide.general.lo, hi: wordGuide.general.hi, min: wordGuide.general.lo - 10, max: wordGuide.general.hi + 10 } : { lo: activeBenchmark.wordRange.idealMin, hi: activeBenchmark.wordRange.idealMax, min: activeBenchmark.wordRange.min, max: activeBenchmark.wordRange.max };
     const wordCount = (0, import_react30.useMemo)(() => {
       const { bodyText } = splitPassageAndFootnotes(passage);
       return bodyText.trim().split(/\s+/).filter(Boolean).length;
@@ -15759,7 +16595,7 @@ ${draft.summary_sentence}
     };
     const requestSingleQuestionAPI = (0, import_react30.useCallback)(
       async (targetType, targetStem, inputPassage, signal, orchestrationDirective = "") => {
-        const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade);
+        const modularSystemPrompt = buildSystemPrompt(targetType, targetGrade, wordGuide);
         const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
         const cleanedInputPassage = cleanPassageForTargetType(inputPassage, targetType);
         const directiveBlock = orchestrationDirective ? `
@@ -15869,7 +16705,7 @@ ${sanitizeInputText(
         });
         return safeParseJsonResponse(rawText);
       },
-      [customApiKey, targetGrade]
+      [customApiKey, targetGrade, wordGuide]
     );
     const requestBlindSolverAPI = (0, import_react30.useCallback)(
       async (targetType, inputPassage, draftQuestionObj, signal) => {
@@ -15964,7 +16800,7 @@ ${JSON.stringify({
     );
     const requestCriticRefinerAPI = (0, import_react30.useCallback)(
       async (targetType, inputPassage, draftObj, solverAttempt, intendedNum, signal, orchestrationDirective = "") => {
-        const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade);
+        const criticPrompt = buildCriticRefinerPrompt(targetType, targetGrade, wordGuide);
         const bench = GRADE_BENCHMARKS[targetGrade] || GRADE_BENCHMARKS[3];
         const directiveNote = orchestrationDirective ? `
 
@@ -16025,7 +16861,7 @@ ${JSON.stringify({
         });
         return safeParseJsonResponse(rawText);
       },
-      [customApiKey, targetGrade]
+      [customApiKey, targetGrade, wordGuide]
     );
     const runAgenticPipeline = (0, import_react30.useCallback)(
       async (targetType, targetStem, inputPassage, signal, labelPrefix = "", orchestrationDirective = "") => {
@@ -17433,7 +18269,7 @@ ${otherFootprints.join("\n")}`
             gNum === 3 ? "\uACE03 \uB300\uC218\uB2A5" : `\uACE0${gNum} \uD559\uD3C9`
           );
         })
-      )), /* @__PURE__ */ import_react30.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uAD8C\uC7A5 \uC9C0\uBB38 \uAE38\uC774:"), " ", activeBenchmark.wordRange.idealMin, "~", activeBenchmark.wordRange.idealMax, "\uB2E8\uC5B4", " ", /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-slate-500" }, "(\uC694\uC57D ", activeBenchmark.wordRange.summary, "w)")), /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uC5B4\uD718 \uC218\uC900:"), " ", activeBenchmark.cefr, " + \uAE30\uCD9C\uD615 *\uAC01\uC8FC"), /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300 truncate" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uBB38\uC7A5 \uBC00\uB3C4:"), " ", activeBenchmark.sentenceWords))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3.5 rounded-2xl mb-4 bg-slate-900/90 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center gap-2.5" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-xs font-extrabold text-purple-300" }, "\u{1F4C1} \uBCF4\uAD00 \uD3F4\uB354:"), /* @__PURE__ */ import_react30.default.createElement(
+      )), /* @__PURE__ */ import_react30.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uAD8C\uC7A5 \uC9C0\uBB38 \uAE38\uC774:"), " ", wordGuide ? /* @__PURE__ */ import_react30.default.createElement(import_react30.default.Fragment, null, /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-emerald-200 font-bold" }, wordGuide.short, " \uC2E4\uCE21"), " ", wordIdeal.lo, "~", wordIdeal.hi, "\uB2E8\uC5B4", " ", /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-slate-500" }, "(\uC2E4\uC6A9\uBB38\xB7\uC2EC\uACBD ", wordGuide.practical.lo, "~", wordGuide.practical.hi, "w \xB7 \uC694\uC57D ", wordGuide.summary.lo, "~", wordGuide.summary.hi, "w)")) : /* @__PURE__ */ import_react30.default.createElement(import_react30.default.Fragment, null, activeBenchmark.wordRange.idealMin, "~", activeBenchmark.wordRange.idealMax, "\uB2E8\uC5B4", " ", /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-slate-500" }, "(\uC694\uC57D ", activeBenchmark.wordRange.summary, "w)"))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uC5B4\uD718 \uC218\uC900:"), " ", activeBenchmark.cefr, " + \uAE30\uCD9C\uD615 *\uAC01\uC8FC"), /* @__PURE__ */ import_react30.default.createElement("div", { className: "px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300 truncate" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "text-emerald-300" }, "\uBB38\uC7A5 \uBC00\uB3C4:"), " ", activeBenchmark.sentenceWords))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3.5 rounded-2xl mb-4 bg-slate-900/90 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center gap-2.5" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-xs font-extrabold text-purple-300" }, "\u{1F4C1} \uBCF4\uAD00 \uD3F4\uB354:"), /* @__PURE__ */ import_react30.default.createElement(
         "select",
         {
           value: activeFolder,
@@ -17942,9 +18778,14 @@ ${otherFootprints.join("\n")}`
           season: diffSeason,
           band: diffBand,
           autoFix: diffAutoFix,
-          sepAvailable: false,
+          autoSeason: autoDiffSeason,
+          seasonManual: diffSeasonManual,
+          todayMonth,
           onChange: (patch) => {
-            if (patch.season !== void 0) setDiffSeason(patch.season);
+            if (patch.season !== void 0) {
+              setDiffSeason(patch.season);
+              setDiffSeasonManual(patch.seasonManual !== void 0 ? patch.seasonManual : patch.season !== autoDiffSeason);
+            }
             if (patch.band !== void 0) setDiffBand(patch.band);
             if (patch.autoFix !== void 0) setDiffAutoFix(patch.autoFix);
           }
@@ -17981,17 +18822,17 @@ ${otherFootprints.join("\n")}`
           placeholder: "\uC218\uB2A5\xB7\uBAA8\uC758\uACE0\uC0AC \uC218\uC900 \uC601\uC5B4 \uC9C0\uBB38\uC744 \uBD99\uC5EC\uB123\uAC70\uB098 \uC0C1\uB2E8 [\uAE30\uCD9C \uC0D8\uD50C] / [AI \uC9C0\uBB38 \uC0DD\uC131]\uC744 \uB20C\uB7EC\uBCF4\uC138\uC694...",
           className: "w-full p-4 rounded-2xl bg-slate-900 border border-slate-700 text-white leading-relaxed focus:border-purple-400 outline-none resize-y font-serif"
         }
-      ), passage.trim().length >= 40 && /* @__PURE__ */ import_react30.default.createElement(DifficultyReport, { text: passage, season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType }), /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1" }, /* @__PURE__ */ import_react30.default.createElement("span", null, wordCount === 0 ? "\u2713 \uC0C8\uB85C\uACE0\uCE68\uD574\uB3C4 \uC785\uB825 \uC911\uC778 \uC9C0\uBB38\uACFC \uBAA9\uD45C \uD559\uB144 \uC124\uC815\uC774 \uC790\uB3D9 \uBCF5\uC6D0\uB429\uB2C8\uB2E4." : wordCount < 18 ? "\u26A0\uFE0F \uCD5C\uC18C 20\uB2E8\uC5B4 \uC774\uC0C1\uC758 \uC9C0\uBB38\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694." : wordCount < activeBenchmark.wordRange.min ? `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uB2E4\uC18C \uC9E7\uC2B5\uB2C8\uB2E4.` : wordCount <= activeBenchmark.wordRange.max ? `\u2713 ${activeBenchmark.label} \uAE30\uCD9C \uC801\uC815 \uBD84\uB7C9(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4) \uBC94\uC704\uC5D0 \uBD80\uD569\uD569\uB2C8\uB2E4.` : `\u2139\uFE0F ${activeBenchmark.label} \uD45C\uC900(${activeBenchmark.wordRange.idealMin}~${activeBenchmark.wordRange.idealMax}\uB2E8\uC5B4)\uBCF4\uB2E4 \uAE34 \uC7A5\uBB38 \uC9C0\uBB38\uC785\uB2C8\uB2E4.`), /* @__PURE__ */ import_react30.default.createElement(
+      ), passage.trim().length >= 40 && /* @__PURE__ */ import_react30.default.createElement(DifficultyReport, { text: passage, season: diffSeason, grade: targetGrade, band: diffBand, type: difficultyType }), /* @__PURE__ */ import_react30.default.createElement("div", { className: "flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400 mt-1.5 px-1" }, /* @__PURE__ */ import_react30.default.createElement("span", null, wordCount === 0 ? "\u2713 \uC0C8\uB85C\uACE0\uCE68\uD574\uB3C4 \uC785\uB825 \uC911\uC778 \uC9C0\uBB38\uACFC \uBAA9\uD45C \uD559\uB144 \uC124\uC815\uC774 \uC790\uB3D9 \uBCF5\uC6D0\uB429\uB2C8\uB2E4." : wordCount < 18 ? "\u26A0\uFE0F \uCD5C\uC18C 20\uB2E8\uC5B4 \uC774\uC0C1\uC758 \uC9C0\uBB38\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694." : wordCount < wordIdeal.min ? `\u2139\uFE0F ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} \uD45C\uC900(${wordIdeal.lo}~${wordIdeal.hi}\uB2E8\uC5B4)\uBCF4\uB2E4 \uB2E4\uC18C \uC9E7\uC2B5\uB2C8\uB2E4.` : wordCount <= wordIdeal.max ? `\u2713 ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} \uAE30\uCD9C \uC801\uC815 \uBD84\uB7C9(${wordIdeal.lo}~${wordIdeal.hi}\uB2E8\uC5B4) \uBC94\uC704\uC5D0 \uBD80\uD569\uD569\uB2C8\uB2E4.` : `\u2139\uFE0F ${activeBenchmark.label}${wordGuide ? ` ${wordGuide.short}` : ""} \uD45C\uC900(${wordIdeal.lo}~${wordIdeal.hi}\uB2E8\uC5B4)\uBCF4\uB2E4 \uAE34 \uC7A5\uBB38 \uC9C0\uBB38\uC785\uB2C8\uB2E4.`), /* @__PURE__ */ import_react30.default.createElement(
         "span",
         {
-          className: `font-mono font-extrabold px-2 py-0.5 rounded ${wordCount >= activeBenchmark.wordRange.min && wordCount <= activeBenchmark.wordRange.max ? "bg-emerald-500/15 text-emerald-300" : "text-slate-300"}`
+          className: `font-mono font-extrabold px-2 py-0.5 rounded ${wordCount >= wordIdeal.min && wordCount <= wordIdeal.max ? "bg-emerald-500/15 text-emerald-300" : "text-slate-300"}`
         },
         "\uBCF8\uBB38 ",
         wordCount,
         " words (\uAD8C\uC7A5 ",
-        activeBenchmark.wordRange.idealMin,
+        wordIdeal.lo,
         "~",
-        activeBenchmark.wordRange.idealMax,
+        wordIdeal.hi,
         "w)"
       )), !blueprint && passage.trim().length >= 40 && /* @__PURE__ */ import_react30.default.createElement("div", { className: "mt-3 p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "text-xs text-indigo-200" }, /* @__PURE__ */ import_react30.default.createElement("strong", { className: "font-extrabold" }, "\u{1F9ED} \uC5B4\uB5A4 \uC720\uD615\uC73C\uB85C \uCD9C\uC81C\uD560\uC9C0 \uACE0\uBBFC\uB418\uC2DC\uB098\uC694?"), " ", "\uD50C\uB798\uB108 AI\uAC00 \uC9C0\uBB38 \uAD6C\uC870\uB97C \uC2A4\uCE94\uD558\uC5EC \uCD5C\uC801 \uC720\uD615 \uC870\uD569\uACFC \uC911\uBCF5 \uC5C6\uB294 \uD0C0\uAC9F \uBD84\uC0B0 \uC124\uACC4\uB3C4\uB97C \uC81C\uC548\uD569\uB2C8\uB2E4."), /* @__PURE__ */ import_react30.default.createElement(
         "button",
