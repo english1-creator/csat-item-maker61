@@ -884,13 +884,13 @@ function normalizeQuestionResult(rawParsed, targetType) {
     next.options = [...CIRCLE_NUMS];
   } else if (Array.isArray(next.options)) {
     const prevAnsIdx = resolveAnswerIndex(next.options, next.answer);
-    const cleanedOpts = next.options
-      .map((o) => stripLeadingChoicePrefix(String(o ?? "")))
-      .filter((o) => o.length > 0);
+    const strippedOpts = next.options.map((o) => stripLeadingChoicePrefix(String(o ?? "")));
+    const cleanedOpts = strippedOpts.filter((o) => o.length > 0);
     next.options = cleanedOpts;
 
-    if (prevAnsIdx !== -1 && cleanedOpts[prevAnsIdx]) {
-      next.answer = cleanedOpts[prevAnsIdx];
+    // 빈 선택지를 거르면 번호가 밀리므로, 정답은 거르기 전 번호로 찾는다.
+    if (prevAnsIdx !== -1) {
+      next.answer = strippedOpts[prevAnsIdx];
     } else if (typeof next.answer === "string") {
       const strippedAns = stripLeadingChoicePrefix(next.answer);
       const matchedIdx = resolveAnswerIndex(cleanedOpts, strippedAns);
