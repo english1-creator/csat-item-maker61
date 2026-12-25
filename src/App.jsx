@@ -346,7 +346,12 @@ export default function App() {
         passage: rawPassage,
         result: parsedResult,
       };
-      setQuestionBank((prev) => [entry, ...prev].slice(0, BANK_MAX_ITEMS));
+      // 재생성이면 새 문항이 준비된 지금 이전 문항과 교체하고, 장바구니의 자리도 이어받는다.
+      const { replaceId } = extraMeta;
+      setQuestionBank((prev) =>
+        [entry, ...(replaceId ? prev.filter((it) => it.id !== replaceId) : prev)].slice(0, BANK_MAX_ITEMS)
+      );
+      if (replaceId) setCartIds((prev) => prev.map((cid) => (cid === replaceId ? newId : cid)));
 
       return newId;
     },
@@ -1105,7 +1110,8 @@ export default function App() {
       overrideStem = null,
       overrideLabel = null,
       overrideDirective = "",
-      appliedConditionLabel = ""
+      appliedConditionLabel = "",
+      replaceTarget = null
     ) => {
       const targetType = overrideType || currentType;
       const targetStem = overrideStem !== null ? overrideStem : stem;
@@ -1197,9 +1203,15 @@ export default function App() {
         setActiveStep(5);
 
         if (parsed.is_suitable === false) {
-          showToast("지문 적합성 심의 결과를 확인해 주세요.");
+          showToast(
+            replaceTarget?.bankId
+              ? "지문 적합성 심의 결과를 확인해 주세요. 기존 문항은 문제 은행에 그대로 있습니다."
+              : "지문 적합성 심의 결과를 확인해 주세요."
+          );
         } else {
-          const savedId = saveItemToBank(targetType, targetLabel, passage, parsed);
+          const savedId = saveItemToBank(targetType, targetLabel, passage, parsed, {
+            replaceId: replaceTarget?.bankId,
+          });
           setCurrentBankId(savedId);
           showToast(
             AUDIT_WARNING_VERDICTS.has(parsed.agent_audit?.verdict)
@@ -1217,6 +1229,10 @@ export default function App() {
         }, 200);
       } catch (err) {
         stepTimersRef.current.forEach(clearTimeout);
+        if (replaceTarget && abortControllerRef.current === controller) {
+          setResult((cur) => cur ?? replaceTarget.result);
+          setCurrentBankId((cur) => cur ?? replaceTarget.bankId);
+        }
         setErrorMsg(err.message || "문항 생성 중 오류가 발생했습니다.");
         setStatus("error");
       }
@@ -1835,12 +1851,6 @@ ${sanitizeInputText(passage, 8000)}`;
         typeof customCondition === "string" ? sanitizeInputText(customCondition, 600).trim() : "";
       const prevSnapshot = result;
 
-      if (currentBankId) {
-        setQuestionBank((prev) => prev.filter((item) => item.id !== currentBankId));
-        setCartIds((prev) => prev.filter((cid) => cid !== currentBankId));
-        setCurrentBankId(null);
-      }
-
       const matchedPlan = blueprint?.recommended_portfolio?.find(
         (p) => p.type_code === currentType
       );
@@ -1856,7 +1866,10 @@ ${sanitizeInputText(passage, 8000)}`;
           ? `요청 조건("${cleanCond.slice(0, 28)}${cleanCond.length > 28 ? "..." : ""}")을 반영하여 재생성합니다.`
           : "기존 문항을 교체하여 다시 출제합니다."
       );
-      executeGenerateSingle(null, null, null, directiveParts.join("\n\n"), cleanCond);
+      executeGenerateSingle(null, null, null, directiveParts.join("\n\n"), cleanCond, {
+        result: prevSnapshot,
+        bankId: currentBankId,
+      });
     },
     [result, currentBankId, blueprint, currentType, executeGenerateSingle, showToast]
   );
@@ -1884,11 +1897,6 @@ ${sanitizeInputText(passage, 8000)}`;
         typeof customCondition === "string" ? sanitizeInputText(customCondition, 600).trim() : "";
       const prevSnapshot = target.result;
 
-      if (target.bankId) {
-        setQuestionBank((prev) => prev.filter((item) => item.id !== target.bankId));
-        setCartIds((prev) => prev.filter((cid) => cid !== target.bankId));
-      }
-
       if (abortControllerRef.current) abortControllerRef.current.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -1897,7 +1905,7 @@ ${sanitizeInputText(passage, 8000)}`;
       setRegeneratingBatchIdx(batchIdx);
       setBatchResults((prev) =>
         prev.map((item, idx) =>
-          idx === batchIdx ? { ...item, status: "running", error: null, bankId: null } : item
+          idx === batchIdx ? { ...item, status: "running", error: null } : item
         )
       );
 
@@ -1964,7 +1972,7 @@ ${sanitizeInputText(passage, 8000)}`;
 
         const savedId =
           parsed.is_suitable !== false
-            ? saveItemToBank(target.type, target.label, passage, parsed)
+            ? saveItemToBank(target.type, target.label, passage, parsed, { replaceId: target.bankId })
             : null;
 
         setBatchResults((prev) =>
@@ -1988,7 +1996,9 @@ ${sanitizeInputText(passage, 8000)}`;
         setStatus("done");
         setActiveStep(5);
         showToast(
-          cleanCond
+          !savedId
+            ? `문항 #${batchIdx + 1} 지문 적합성 심의 결과를 확인해 주세요.${target.bankId ? " 기존 문항은 문제 은행에 그대로 있습니다." : ""}`
+            : cleanCond
             ? `문항 #${batchIdx + 1} 요청 조건 반영 재생성이 완료되었습니다!`
             : `문항 #${batchIdx + 1} [${target.label.split(" ")[0]}] 재생성이 완료되었습니다!`
         );
@@ -1996,10 +2006,15 @@ ${sanitizeInputText(passage, 8000)}`;
         setBatchResults((prev) =>
           prev.map((item, idx) =>
             idx === batchIdx
-              ? { ...item, status: "error", error: err.message || "재생성 실패" }
+              ? target.result
+                ? { ...item, status: target.status }
+                : { ...item, status: "error", error: err.message || "재생성 실패" }
               : item
           )
         );
+        if (target.result) {
+          showToast(`문항 #${batchIdx + 1} 재생성 실패: ${err.message || "다시 시도해 주세요."} 기존 문항을 그대로 둡니다.`);
+        }
         setStatus("error");
       } finally {
         setRegeneratingBatchIdx(null);
