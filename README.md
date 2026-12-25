@@ -32,7 +32,7 @@
 | `src/config/curriculumEnglish.jsx` | 2022 개정 고교 영어과 성취기준 209건(자동 생성, 손대지 않음) |
 | `src/config/examDifficultyProfiles.jsx` | 3·6·9월 모의고사 실측값(자동 생성, 손대지 않음) |
 | `src/modules.json` | 모듈 순서표. 단일 파일로 다시 합칠 때 사용 |
-| `tests/` | 회귀 테스트(21개 시나리오, 186개 점검) |
+| `tests/` | 회귀 테스트(24개 시나리오, 211개 점검) |
 
 ## 명령
 

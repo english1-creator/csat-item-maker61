@@ -7263,6 +7263,7 @@
   var UI_PREF_STORAGE_KEY = "csat_engine_ui_prefs_v40";
   var FOLDERS_STORAGE_KEY = "csat_engine_folders_v53";
   var QUEUE_STORAGE_KEY = "csat_engine_multi_queue_v53";
+  var UNSYNCED_STORAGE_KEY = "csat_engine_unsynced_v61";
   var DEFAULT_FOLDERS = [
     "\uAE30\uBCF8 \uBCF4\uAD00\uD568",
     "1\uD559\uAE30 \uC815\uAE30\uACE0\uC0AC",
@@ -7425,6 +7426,7 @@
     timers: /* @__PURE__ */ new Map(),
     lastJson: /* @__PURE__ */ new Map(),
     bankDocJson: /* @__PURE__ */ new Map(),
+    unsyncedJson: /* @__PURE__ */ new Map(),
     chain: Promise.resolve()
   };
   function isDbSyncKey(key) {
@@ -7461,6 +7463,46 @@
       DB_ERROR_MESSAGES[code] || "Claude \uACC4\uC815 \uC800\uC7A5\uC18C\uC5D0 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uB294 \uC800\uC7A5\uB418\uC5B4 \uC788\uC73C\uB2C8 [JSON \uBC31\uC5C5]\uC744 \uAD8C\uC7A5\uD569\uB2C8\uB2E4."
     );
   }
+  function loadUnsyncedBank() {
+    try {
+      return JSON.parse(localStorage.getItem(UNSYNCED_STORAGE_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+  function saveUnsyncedBank(entries) {
+    try {
+      localStorage.setItem(UNSYNCED_STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+    }
+  }
+  function markBankUnsynced(changedItems, allItems) {
+    const entries = loadUnsyncedBank();
+    changedItems.forEach((it) => {
+      const id = toDbId(it.id);
+      const json = JSON.stringify(it);
+      if (dbSync.bankDocJson.get(id) === json) {
+        delete entries[id];
+        return;
+      }
+      entries[id] = { at: Date.now(), uid: ARTIFACT_RT.uid || null };
+      dbSync.unsyncedJson.set(id, json);
+    });
+    const liveIds = new Set(allItems.map((it) => toDbId(it?.id)));
+    Object.keys(entries).forEach((id) => {
+      if (!liveIds.has(id)) delete entries[id];
+    });
+    saveUnsyncedBank(entries);
+  }
+  function clearBankUnsynced(id, json) {
+    const latestJson = dbSync.unsyncedJson.get(id);
+    if (latestJson !== void 0 && latestJson !== json) return;
+    dbSync.unsyncedJson.delete(id);
+    const entries = loadUnsyncedBank();
+    if (!entries[id]) return;
+    delete entries[id];
+    saveUnsyncedBank(entries);
+  }
   async function writeBankToDb(items) {
     const coll = dbBankColl();
     const next = /* @__PURE__ */ new Map();
@@ -7478,6 +7520,7 @@
         await coll.doc(id).set({ json, savedAt: Date.now() });
         dbSync.bankDocJson.set(id, json);
       }
+      clearBankUnsynced(id, json);
     }
     if (!dbSync.lastJson.has(DB_BANK_MARKER)) {
       await dbStateColl().doc(DB_BANK_MARKER).set({ json: "1", savedAt: Date.now() });
@@ -7540,6 +7583,7 @@
         }
       };
       const bank = [];
+      const bankSavedAt = /* @__PURE__ */ new Map();
       bankSnap.docs.forEach((d) => {
         const j = d.data()?.json;
         if (typeof j !== "string") return;
@@ -7548,6 +7592,7 @@
           if (it && it.id != null) {
             bank.push(it);
             dbSync.bankDocJson.set(d.id, j);
+            bankSavedAt.set(d.id, d.data()?.savedAt || 0);
           }
         } catch {
         }
@@ -7556,9 +7601,13 @@
       const markerFound = jsonById[DB_BANK_MARKER] !== void 0;
       if (markerFound) dbSync.lastJson.set(DB_BANK_MARKER, "1");
       const bankFound = markerFound || bank.length > 0;
+      const unsyncedIds = new Set(
+        Object.entries(loadUnsyncedBank()).filter(([id, e]) => (!e.uid || e.uid === ARTIFACT_RT.uid) && e.at >= (bankSavedAt.get(id) || 0)).map(([id]) => id)
+      );
       const out = {
         bank,
         bankFound,
+        unsyncedIds,
         cart: parseKey(CART_STORAGE_KEY),
         folders: parseKey(FOLDERS_STORAGE_KEY),
         queue: parseKey(QUEUE_STORAGE_KEY),
@@ -8708,10 +8757,11 @@ ${footnoteLines.join(" ")}` : mp;
       next.options = [...CIRCLE_NUMS];
     } else if (Array.isArray(next.options)) {
       const prevAnsIdx = resolveAnswerIndex(next.options, next.answer);
-      const cleanedOpts = next.options.map((o) => stripLeadingChoicePrefix(String(o ?? ""))).filter((o) => o.length > 0);
+      const strippedOpts = next.options.map((o) => stripLeadingChoicePrefix(String(o ?? "")));
+      const cleanedOpts = strippedOpts.filter((o) => o.length > 0);
       next.options = cleanedOpts;
-      if (prevAnsIdx !== -1 && cleanedOpts[prevAnsIdx]) {
-        next.answer = cleanedOpts[prevAnsIdx];
+      if (prevAnsIdx !== -1) {
+        next.answer = strippedOpts[prevAnsIdx];
       } else if (typeof next.answer === "string") {
         const strippedAns = stripLeadingChoicePrefix(next.answer);
         const matchedIdx = resolveAnswerIndex(cleanedOpts, strippedAns);
@@ -11060,6 +11110,7 @@ th{background:#e8e8e8}td.std{text-align:left}td.code{white-space:nowrap}.sum{mar
       isSetCellText(c(essRows[0])[7], meta.essay_answer_note || "\uCC44\uC810 \uAE30\uC900\n\uBCC4\uB3C4 \uC791\uC131");
     } else {
       const tr = itemRow(protoEssFirst, { no: "", points: "" }, "", false);
+      isSetRowSpan(c(tr)[7], 1);
       isSetCellText(c(tr)[7], "-");
       essRows = [tr];
     }
@@ -11425,7 +11476,8 @@ th{background:#e8e8e8}td.std{text-align:left}td.code{white-space:nowrap}.sum{mar
       if (busy) return;
       setBusy(true);
       try {
-        const { blob, warn: w } = await buildInfosheetHwpxBlob(spec);
+        const latestBlueprint = safeLoadStorage(BLUEPRINT_STORAGE_KEY, {}) || {};
+        const { blob, warn: w } = await buildInfosheetHwpxBlob(buildInfosheetSpec({ cartItems, blueprint: latestBlueprint, rubric, meta }));
         const name = toSafeFileName(`${meta.year}_${meta.semester}\uD559\uAE30_${meta.exam || "\uC2DC\uD5D8"}_${meta.subject || "\uC601\uC5B4"}_\uBB38\uD56D\uC815\uBCF4\uD45C_\uBC0F_\uCC44\uC810\uAE30\uC900\uD45C`);
         const tail = w.length ? ` \uD655\uC778\uD560 \uC810 ${w.length}\uAC74: ${w[0]}` : " \uD55C\uAE00\uC5D0\uC11C \uC5F4\uC5B4 \uD655\uC778\uD558\uC138\uC694.";
         await saveBlobFile(
@@ -13454,6 +13506,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
       c.label
     );
   }
+  var AUDIT_WARNING_VERDICTS = /* @__PURE__ */ new Set(["WARNING_REVIEW", "LIGHT_WARNING"]);
   function AgentAuditPanel({ audit }) {
     if (!audit) return null;
     const verdictConfig = {
@@ -13788,12 +13841,14 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
     const [isEditing, setIsEditing] = (0, import_react23.useState)(false);
     const [draftQuestion, setDraftQuestion] = (0, import_react23.useState)("");
     const [draftOptions, setDraftOptions] = (0, import_react23.useState)([]);
+    const [editError, setEditError] = (0, import_react23.useState)("");
     const [showRegenPanel, setShowRegenPanel] = (0, import_react23.useState)(false);
     const [regenCondition, setRegenCondition] = (0, import_react23.useState)("");
     (0, import_react23.useEffect)(() => {
       if (result) {
         setDraftQuestion(result.question || "");
         setDraftOptions(Array.isArray(result.options) ? [...result.options] : []);
+        setEditError("");
         setShowRegenPanel(false);
       }
     }, [result]);
@@ -13897,6 +13952,12 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         setIsEditing(false);
         return;
       }
+      const emptyIdx = draftOptions.findIndex((o) => !String(o ?? "").trim());
+      if (emptyIdx !== -1) {
+        setEditError(`${emptyIdx + 1}\uBC88 \uC120\uD0DD\uC9C0\uAC00 \uBE44\uC5B4 \uC788\uC5B4 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uB0B4\uC6A9\uC744 \uCC44\uC6B4 \uB4A4 [\uC218\uC815 \uC644\uB8CC]\uB97C \uB20C\uB7EC \uC8FC\uC138\uC694.`);
+        return;
+      }
+      setEditError("");
       const prevAnsIdx = resolveAnswerIndex(result.options, result.answer);
       const updatedAnswer = prevAnsIdx !== -1 && draftOptions[prevAnsIdx] ? draftOptions[prevAnsIdx] : result.answer;
       onUpdateResult(
@@ -14021,9 +14082,9 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
           type: "button",
           onClick: () => setShowAudit((v) => !v),
           "aria-expanded": showAudit,
-          className: `px-2.5 py-1 rounded-lg text-xs font-extrabold border transition cursor-pointer flex items-center gap-1 ${result.agent_audit.verdict === "SELF_CORRECTED" ? "bg-amber-500/20 text-amber-200 border-amber-400/45 hover:bg-amber-500/30" : "bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25"}`
+          className: `px-2.5 py-1 rounded-lg text-xs font-extrabold border transition cursor-pointer flex items-center gap-1 ${AUDIT_WARNING_VERDICTS.has(result.agent_audit.verdict) ? "bg-rose-500/20 text-rose-200 border-rose-400/40 hover:bg-rose-500/30" : result.agent_audit.verdict === "SELF_CORRECTED" ? "bg-amber-500/20 text-amber-200 border-amber-400/45 hover:bg-amber-500/30" : "bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25"}`
         },
-        /* @__PURE__ */ import_react23.default.createElement("span", null, result.agent_audit.verdict === "SELF_CORRECTED" ? "\u{1F6E0}\uFE0F AI \uC790\uAC00\uAD50\uC815 \uC644\uB8CC" : "\u{1F6E1}\uFE0F \uBE14\uB77C\uC778\uB4DC \uAC80\uC99D \uD1B5\uACFC"),
+        /* @__PURE__ */ import_react23.default.createElement("span", null, AUDIT_WARNING_VERDICTS.has(result.agent_audit.verdict) ? "\u26A0\uFE0F \uAD50\uC0AC \uD655\uC778 \uD544\uC694" : result.agent_audit.verdict === "SELF_CORRECTED" ? "\u{1F6E0}\uFE0F AI \uC790\uAC00\uAD50\uC815 \uC644\uB8CC" : "\u{1F6E1}\uFE0F \uBE14\uB77C\uC778\uB4DC \uAC80\uC99D \uD1B5\uACFC"),
         /* @__PURE__ */ import_react23.default.createElement("span", { className: "font-mono opacity-90" }, "(", result.agent_audit.finalConfidence || 95, "%)"),
         /* @__PURE__ */ import_react23.default.createElement("span", null, showAudit ? "\u25BE" : "\u25B8 \uC2EC\uC758\uB85D")
       )), /* @__PURE__ */ import_react23.default.createElement("div", { className: "flex flex-wrap items-center gap-2" }, onRegenerate && /* @__PURE__ */ import_react23.default.createElement(
@@ -14075,6 +14136,7 @@ h2{font-size:12pt;margin:10px 0 4px}h2 span{font-weight:400}.w{width:100%;margin
         "\u{1F5D1}\uFE0F \uC0AD\uC81C"
       ))),
       renderRegenConditionDrawer(),
+      isEditing && editError && /* @__PURE__ */ import_react23.default.createElement("div", { role: "alert", className: "mb-4 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/45 text-xs font-bold text-rose-200" }, "\u26A0\uFE0F ", editError),
       structuralIssues.length > 0 && /* @__PURE__ */ import_react23.default.createElement(
         "div",
         {
@@ -16314,7 +16376,11 @@ ${draft.summary_sentence}
       toastTimerRef.current = setTimeout(() => setToastMsg(""), Math.min(1e4, Math.max(3200, String(msg).length * 90)));
     }, []);
     const storageWarnedRef = (0, import_react30.useRef)(false);
+    const trackedBankRef = (0, import_react30.useRef)(questionBank);
     (0, import_react30.useEffect)(() => {
+      const trackedItems = new Set(trackedBankRef.current);
+      trackedBankRef.current = questionBank;
+      markBankUnsynced(questionBank.filter((it) => it && !trackedItems.has(it)).map(compactBankItemForStorage), questionBank);
       const ok = safeSaveStorage(BANK_STORAGE_KEY, questionBank.map(compactBankItemForStorage));
       if (!ok && !storageWarnedRef.current) {
         storageWarnedRef.current = true;
@@ -16342,14 +16408,22 @@ ${draft.summary_sentence}
       const initialIds = new Set((questionBank || []).map((it) => it?.id));
       hydrateArtifactDb().then((res) => {
         if (cancelled || !res) return;
+        const dbIds = new Set(res.bank.map((it) => it.id));
         if (res.bankFound) {
           setQuestionBank((prev) => {
-            const dbIds = new Set(res.bank.map((it) => it.id));
-            const sessionNew = (prev || []).filter((it) => it && !initialIds.has(it.id) && !dbIds.has(it.id));
-            return [...sessionNew, ...res.bank].slice(0, BANK_MAX_ITEMS);
+            const kept = (prev || []).filter(
+              (it) => it && (res.unsyncedIds.has(toDbId(it.id)) || !initialIds.has(it.id) && !dbIds.has(it.id))
+            );
+            const keptIds = new Set(kept.map((it) => it.id));
+            return [...kept, ...res.bank.filter((it) => !keptIds.has(it.id))].sort((a, b) => (b?.createdAt || 0) - (a?.createdAt || 0)).slice(0, BANK_MAX_ITEMS);
           });
         }
-        if (Array.isArray(res.cart)) setCartIds(res.cart);
+        if (Array.isArray(res.cart)) {
+          setCartIds((prev) => [
+            ...res.cart,
+            ...prev.filter((id) => !dbIds.has(id) && !res.cart.includes(id) && res.unsyncedIds.has(toDbId(id)))
+          ]);
+        }
         if (Array.isArray(res.folders) && res.folders.length > 0) setFolders(res.folders);
         if (Array.isArray(res.queue)) setPassageQueue(res.queue);
         const cur = artifactStateRef.current;
@@ -16437,7 +16511,11 @@ ${draft.summary_sentence}
           passage: rawPassage,
           result: parsedResult
         };
-        setQuestionBank((prev) => [entry, ...prev].slice(0, BANK_MAX_ITEMS));
+        const { replaceId } = extraMeta;
+        setQuestionBank(
+          (prev) => [entry, ...replaceId ? prev.filter((it) => it.id !== replaceId) : prev].slice(0, BANK_MAX_ITEMS)
+        );
+        if (replaceId) setCartIds((prev) => prev.map((cid) => cid === replaceId ? newId : cid));
         return newId;
       },
       [targetGrade, activeFolder, activeTagsInput]
@@ -17110,7 +17188,7 @@ ${JSON.stringify({
       }
     }, [passage, pushAgentLog, requestBlueprintPlannerAPI, showToast]);
     const executeGenerateSingle = (0, import_react30.useCallback)(
-      async (overrideType = null, overrideStem = null, overrideLabel = null, overrideDirective = "", appliedConditionLabel = "") => {
+      async (overrideType = null, overrideStem = null, overrideLabel = null, overrideDirective = "", appliedConditionLabel = "", replaceTarget = null) => {
         const targetType = overrideType || currentType;
         const targetStem = overrideStem !== null ? overrideStem : stem;
         const targetLabel = overrideLabel || STEM_PRESETS[presetIdx]?.label || targetType;
@@ -17176,12 +17254,16 @@ ${JSON.stringify({
           setStatus("done");
           setActiveStep(5);
           if (parsed.is_suitable === false) {
-            showToast("\uC9C0\uBB38 \uC801\uD569\uC131 \uC2EC\uC758 \uACB0\uACFC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
+            showToast(
+              replaceTarget?.bankId ? "\uC9C0\uBB38 \uC801\uD569\uC131 \uC2EC\uC758 \uACB0\uACFC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694. \uAE30\uC874 \uBB38\uD56D\uC740 \uBB38\uC81C \uC740\uD589\uC5D0 \uADF8\uB300\uB85C \uC788\uC2B5\uB2C8\uB2E4." : "\uC9C0\uBB38 \uC801\uD569\uC131 \uC2EC\uC758 \uACB0\uACFC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694."
+            );
           } else {
-            const savedId = saveItemToBank(targetType, targetLabel, passage, parsed);
+            const savedId = saveItemToBank(targetType, targetLabel, passage, parsed, {
+              replaceId: replaceTarget?.bankId
+            });
             setCurrentBankId(savedId);
             showToast(
-              parsed.agent_audit?.verdict === "SELF_CORRECTED" ? "\uAC80\uD1A0\uC704\uC6D0 \uC790\uAC00 \uAD50\uC815 \uBC0F \uC7AC\uAC80\uC99D\uC744 \uAC70\uCCD0 \uBB34\uACB0\uC131 \uBB38\uD56D\uC774 \uC644\uC131\uB418\uC5C8\uC2B5\uB2C8\uB2E4!" : agenticMode ? "\uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD \uD06C\uB85C\uC2A4\uCCB4\uD06C \uD1B5\uACFC! \uBB38\uC81C \uC740\uD589\uC5D0 \uC790\uB3D9 \uBCF4\uAD00\uB418\uC5C8\uC2B5\uB2C8\uB2E4." : "\uBB38\uD56D \uC0DD\uC131 \uC644\uB8CC! \uB85C\uCEEC \uBB38\uC81C \uC740\uD589\uC5D0 \uC790\uB3D9 \uBCF4\uAD00\uB418\uC5C8\uC2B5\uB2C8\uB2E4."
+              AUDIT_WARNING_VERDICTS.has(parsed.agent_audit?.verdict) ? "\uAC80\uC218\uC5D0\uC11C \uD655\uC778\uD560 \uC810\uC774 \uB098\uC654\uC2B5\uB2C8\uB2E4. \uC2EC\uC758\uB85D\uC744 \uC5F4\uC5B4 \uC815\uB2F5\uC744 \uC9C1\uC811 \uD655\uC778\uD574 \uC8FC\uC138\uC694. (\uBB38\uC81C \uC740\uD589\uC5D0\uB294 \uBCF4\uAD00\uB418\uC5C8\uC2B5\uB2C8\uB2E4)" : parsed.agent_audit?.verdict === "SELF_CORRECTED" ? "\uAC80\uD1A0\uC704\uC6D0 \uC790\uAC00 \uAD50\uC815 \uBC0F \uC7AC\uAC80\uC99D\uC744 \uAC70\uCCD0 \uBB34\uACB0\uC131 \uBB38\uD56D\uC774 \uC644\uC131\uB418\uC5C8\uC2B5\uB2C8\uB2E4!" : agenticMode ? "\uBE14\uB77C\uC778\uB4DC \uC218\uD5D8\uC0DD \uD06C\uB85C\uC2A4\uCCB4\uD06C \uD1B5\uACFC! \uBB38\uC81C \uC740\uD589\uC5D0 \uC790\uB3D9 \uBCF4\uAD00\uB418\uC5C8\uC2B5\uB2C8\uB2E4." : "\uBB38\uD56D \uC0DD\uC131 \uC644\uB8CC! \uB85C\uCEEC \uBB38\uC81C \uC740\uD589\uC5D0 \uC790\uB3D9 \uBCF4\uAD00\uB418\uC5C8\uC2B5\uB2C8\uB2E4."
             );
           }
           setTimeout(() => {
@@ -17189,6 +17271,10 @@ ${JSON.stringify({
           }, 200);
         } catch (err) {
           stepTimersRef.current.forEach(clearTimeout);
+          if (replaceTarget && abortControllerRef.current === controller) {
+            setResult((cur) => cur ?? replaceTarget.result);
+            setCurrentBankId((cur) => cur ?? replaceTarget.bankId);
+          }
           setErrorMsg(err.message || "\uBB38\uD56D \uC0DD\uC131 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.");
           setStatus("error");
         }
@@ -17711,11 +17797,6 @@ ${sanitizeInputText(passage, 8e3)}`;
       (customCondition = "") => {
         const cleanCond = typeof customCondition === "string" ? sanitizeInputText(customCondition, 600).trim() : "";
         const prevSnapshot = result;
-        if (currentBankId) {
-          setQuestionBank((prev) => prev.filter((item) => item.id !== currentBankId));
-          setCartIds((prev) => prev.filter((cid) => cid !== currentBankId));
-          setCurrentBankId(null);
-        }
         const matchedPlan = blueprint?.recommended_portfolio?.find(
           (p) => p.type_code === currentType
         );
@@ -17728,7 +17809,10 @@ ${sanitizeInputText(passage, 8e3)}`;
         showToast(
           cleanCond ? `\uC694\uCCAD \uC870\uAC74("${cleanCond.slice(0, 28)}${cleanCond.length > 28 ? "..." : ""}")\uC744 \uBC18\uC601\uD558\uC5EC \uC7AC\uC0DD\uC131\uD569\uB2C8\uB2E4.` : "\uAE30\uC874 \uBB38\uD56D\uC744 \uAD50\uCCB4\uD558\uC5EC \uB2E4\uC2DC \uCD9C\uC81C\uD569\uB2C8\uB2E4."
         );
-        executeGenerateSingle(null, null, null, directiveParts.join("\n\n"), cleanCond);
+        executeGenerateSingle(null, null, null, directiveParts.join("\n\n"), cleanCond, {
+          result: prevSnapshot,
+          bankId: currentBankId
+        });
       },
       [result, currentBankId, blueprint, currentType, executeGenerateSingle, showToast]
     );
@@ -17751,10 +17835,6 @@ ${sanitizeInputText(passage, 8e3)}`;
         if (!target || isBatchRunning || regeneratingBatchIdx !== null) return;
         const cleanCond = typeof customCondition === "string" ? sanitizeInputText(customCondition, 600).trim() : "";
         const prevSnapshot = target.result;
-        if (target.bankId) {
-          setQuestionBank((prev) => prev.filter((item) => item.id !== target.bankId));
-          setCartIds((prev) => prev.filter((cid) => cid !== target.bankId));
-        }
         if (abortControllerRef.current) abortControllerRef.current.abort();
         const controller = new AbortController();
         abortControllerRef.current = controller;
@@ -17762,7 +17842,7 @@ ${sanitizeInputText(passage, 8e3)}`;
         setRegeneratingBatchIdx(batchIdx);
         setBatchResults(
           (prev) => prev.map(
-            (item, idx) => idx === batchIdx ? { ...item, status: "running", error: null, bankId: null } : item
+            (item, idx) => idx === batchIdx ? { ...item, status: "running", error: null } : item
           )
         );
         const otherFootprints = batchResults.map(
@@ -17810,7 +17890,7 @@ ${otherFootprints.join("\n")}`
             } : {},
             ...cleanCond ? { applied_regen_condition: cleanCond } : {}
           } : rawParsed;
-          const savedId = parsed.is_suitable !== false ? saveItemToBank(target.type, target.label, passage, parsed) : null;
+          const savedId = parsed.is_suitable !== false ? saveItemToBank(target.type, target.label, passage, parsed, { replaceId: target.bankId }) : null;
           setBatchResults(
             (prev) => prev.map(
               (item, idx) => idx === batchIdx ? {
@@ -17830,14 +17910,17 @@ ${otherFootprints.join("\n")}`
           setStatus("done");
           setActiveStep(5);
           showToast(
-            cleanCond ? `\uBB38\uD56D #${batchIdx + 1} \uC694\uCCAD \uC870\uAC74 \uBC18\uC601 \uC7AC\uC0DD\uC131\uC774 \uC644\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4!` : `\uBB38\uD56D #${batchIdx + 1} [${target.label.split(" ")[0]}] \uC7AC\uC0DD\uC131\uC774 \uC644\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4!`
+            !savedId ? `\uBB38\uD56D #${batchIdx + 1} \uC9C0\uBB38 \uC801\uD569\uC131 \uC2EC\uC758 \uACB0\uACFC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.${target.bankId ? " \uAE30\uC874 \uBB38\uD56D\uC740 \uBB38\uC81C \uC740\uD589\uC5D0 \uADF8\uB300\uB85C \uC788\uC2B5\uB2C8\uB2E4." : ""}` : cleanCond ? `\uBB38\uD56D #${batchIdx + 1} \uC694\uCCAD \uC870\uAC74 \uBC18\uC601 \uC7AC\uC0DD\uC131\uC774 \uC644\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4!` : `\uBB38\uD56D #${batchIdx + 1} [${target.label.split(" ")[0]}] \uC7AC\uC0DD\uC131\uC774 \uC644\uB8CC\uB418\uC5C8\uC2B5\uB2C8\uB2E4!`
           );
         } catch (err) {
           setBatchResults(
             (prev) => prev.map(
-              (item, idx) => idx === batchIdx ? { ...item, status: "error", error: err.message || "\uC7AC\uC0DD\uC131 \uC2E4\uD328" } : item
+              (item, idx) => idx === batchIdx ? target.result ? { ...item, status: target.status } : { ...item, status: "error", error: err.message || "\uC7AC\uC0DD\uC131 \uC2E4\uD328" } : item
             )
           );
+          if (target.result) {
+            showToast(`\uBB38\uD56D #${batchIdx + 1} \uC7AC\uC0DD\uC131 \uC2E4\uD328: ${err.message || "\uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694."} \uAE30\uC874 \uBB38\uD56D\uC744 \uADF8\uB300\uB85C \uB461\uB2C8\uB2E4.`);
+          }
           setStatus("error");
         } finally {
           setRegeneratingBatchIdx(null);

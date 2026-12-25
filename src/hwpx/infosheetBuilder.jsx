@@ -269,6 +269,7 @@ function isFillInfo(tbl, spec) {
     isSetCellText(c(essRows[0])[7], meta.essay_answer_note || "채점 기준\n별도 작성");
   } else {
     const tr = itemRow(protoEssFirst, { no: "", points: "" }, "", false);
+    isSetRowSpan(c(tr)[7], 1); // 견본 행은 여러 행에 걸친 병합 셀이라 한 행으로 줄인다
     isSetCellText(c(tr)[7], "-");
     essRows = [tr];
   }

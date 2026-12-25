@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { AgentAuditPanel, OrderingDisplay, PassageRender, SummaryBox } from "./renderers.jsx"; // @split-import
+import { AUDIT_WARNING_VERDICTS, AgentAuditPanel, OrderingDisplay, PassageRender, SummaryBox } from "./renderers.jsx"; // @split-import
 import { ANALYSIS_LABELS, STEM_PRESETS, TYPE_META } from "../config/stemPresets.jsx"; // @split-import
 import { CIRCLE_NUMS, evaluateQuestionDifficulty, formatStemWithPoints, getEffectivePoints, getPassageLabel, getRegenQuickChips, normalizeQuestionResult, resolveAnswerIndex, stripLeadingChoicePrefix, validateQuestionStructure } from "../data/samplePassages.jsx"; // @split-import
 import { sanitizeInputText } from "../runtime/artifactBridge.jsx"; // @split-import
@@ -203,6 +203,7 @@ function QuestionResultCard({
   const [isEditing, setIsEditing] = useState(false);
   const [draftQuestion, setDraftQuestion] = useState("");
   const [draftOptions, setDraftOptions] = useState([]);
+  const [editError, setEditError] = useState("");
   const [showRegenPanel, setShowRegenPanel] = useState(false);
   const [regenCondition, setRegenCondition] = useState("");
 
@@ -210,6 +211,7 @@ function QuestionResultCard({
     if (result) {
       setDraftQuestion(result.question || "");
       setDraftOptions(Array.isArray(result.options) ? [...result.options] : []);
+      setEditError("");
       setShowRegenPanel(false);
     }
   }, [result]);
@@ -338,6 +340,12 @@ function QuestionResultCard({
       setIsEditing(false);
       return;
     }
+    const emptyIdx = draftOptions.findIndex((o) => !String(o ?? "").trim());
+    if (emptyIdx !== -1) {
+      setEditError(`${emptyIdx + 1}번 선택지가 비어 있어 저장하지 않았습니다. 내용을 채운 뒤 [수정 완료]를 눌러 주세요.`);
+      return;
+    }
+    setEditError("");
     const prevAnsIdx = resolveAnswerIndex(result.options, result.answer);
     const updatedAnswer =
       prevAnsIdx !== -1 && draftOptions[prevAnsIdx] ? draftOptions[prevAnsIdx] : result.answer;
@@ -517,13 +525,17 @@ function QuestionResultCard({
               onClick={() => setShowAudit((v) => !v)}
               aria-expanded={showAudit}
               className={`px-2.5 py-1 rounded-lg text-xs font-extrabold border transition cursor-pointer flex items-center gap-1 ${
-                result.agent_audit.verdict === "SELF_CORRECTED"
+                AUDIT_WARNING_VERDICTS.has(result.agent_audit.verdict)
+                  ? "bg-rose-500/20 text-rose-200 border-rose-400/40 hover:bg-rose-500/30"
+                  : result.agent_audit.verdict === "SELF_CORRECTED"
                   ? "bg-amber-500/20 text-amber-200 border-amber-400/45 hover:bg-amber-500/30"
                   : "bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25"
               }`}
             >
               <span>
-                {result.agent_audit.verdict === "SELF_CORRECTED"
+                {AUDIT_WARNING_VERDICTS.has(result.agent_audit.verdict)
+                  ? "⚠️ 교사 확인 필요"
+                  : result.agent_audit.verdict === "SELF_CORRECTED"
                   ? "🛠️ AI 자가교정 완료"
                   : "🛡️ 블라인드 검증 통과"}
               </span>
@@ -610,6 +622,12 @@ function QuestionResultCard({
       </div>
 
       {renderRegenConditionDrawer()}
+
+      {isEditing && editError && (
+        <div role="alert" className="mb-4 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/45 text-xs font-bold text-rose-200">
+          ⚠️ {editError}
+        </div>
+      )}
 
       {structuralIssues.length > 0 && (
         <div
