@@ -304,7 +304,9 @@ function InfosheetSection({ cartItems, rubric, showToast }) {
     if (busy) return;
     setBusy(true);
     try {
-      const { blob, warn: w } = await buildInfosheetHwpxBlob(spec);
+      // 분류표는 다른 패널이 저장소에 쓰므로, 화면에 그려진 값 대신 저장 직전 값을 다시 읽는다.
+      const latestBlueprint = safeLoadStorage(BLUEPRINT_STORAGE_KEY, {}) || {};
+      const { blob, warn: w } = await buildInfosheetHwpxBlob(buildInfosheetSpec({ cartItems, blueprint: latestBlueprint, rubric, meta }));
       const name = toSafeFileName(`${meta.year}_${meta.semester}학기_${meta.exam || "시험"}_${meta.subject || "영어"}_문항정보표_및_채점기준표`);
       const tail = w.length ? ` 확인할 점 ${w.length}건: ${w[0]}` : " 한글에서 열어 확인하세요.";
       await saveBlobFile(
