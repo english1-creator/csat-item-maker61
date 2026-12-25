@@ -17,3 +17,4 @@ export { pickDefaultDifficultySeason, resolveWordGuide, measurePassage, resolveD
 export { buildBankJsonExport, parseBankJsonText, mergeBankItems, bankJsonFileName } from "../src/features/bankJson.jsx";
 
 export { buildGradeCalibrationBlock } from "../src/prompts/kicePrompts.jsx";
+export { normalizeQuestionResult } from "../src/data/samplePassages.jsx";

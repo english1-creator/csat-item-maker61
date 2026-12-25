@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tests = path.join(root, "tests");
-const ALL = ["ai", "planner", "downloads", "migrate", "device2", "unavailable", "wonanji", "wonanji_ui", "light", "progress", "field", "calib", "similar", "similar_new", "layout", "layout_ui", "blueprint", "sheets", "infosheet", "difficulty", "bankjson"];
+const ALL = ["ai", "planner", "downloads", "migrate", "device2", "unsynced", "regen", "edit", "unavailable", "wonanji", "wonanji_ui", "light", "progress", "field", "calib", "similar", "similar_new", "layout", "layout_ui", "blueprint", "sheets", "infosheet", "difficulty", "bankjson"];
 
 await build({
   entryPoints: [path.join(tests, "entry.mjs")],

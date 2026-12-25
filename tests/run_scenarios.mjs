@@ -17,16 +17,16 @@ const compact = (item) => ({ ...item, result: { ...item.result, agent_audit: { .
 const bankItems = testItems.map((it, i) => mkItem(it, i));
 
 /* ── 모의 db ── */
-function makeMockDb() {
-  const store = new Map(); const log = [];
+function makeMockDb(store = new Map()) {
+  const log = []; const fail = { code: null };
   const parentOf = (p) => p.slice(0, p.lastIndexOf("/"));
   const snapOf = (path) => ({ id: path.split("/").pop(), exists: store.has(path), data: () => (store.has(path) ? structuredClone(store.get(path)) : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
-  const docRef = (path) => ({ id: path.split("/").pop(), path, get: async () => snapOf(path), set: async (d) => { if (JSON.stringify(d).length > 262144) { const e = new Error("too big"); e.code = "invalid_argument"; throw e; } store.set(path, structuredClone(d)); log.push(["set", path]); }, delete: async () => { store.delete(path); log.push(["delete", path]); }, collection: (p) => collRef(path + "/" + p) });
+  const docRef = (path) => ({ id: path.split("/").pop(), path, get: async () => snapOf(path), set: async (d) => { if (fail.code) { const e = new Error("mock"); e.code = fail.code; throw e; } if (JSON.stringify(d).length > 262144) { const e = new Error("too big"); e.code = "invalid_argument"; throw e; } store.set(path, structuredClone(d)); log.push(["set", path]); }, delete: async () => { store.delete(path); log.push(["delete", path]); }, collection: (p) => collRef(path + "/" + p) });
   const collRef = (path) => ({ path, doc: (id) => docRef(path + "/" + id), get: async () => { const docs = [...store.keys()].filter((k) => parentOf(k) === path).sort().map(snapOf); return { docs, size: docs.length, empty: docs.length === 0, metadata: { fromCache: false } }; } });
-  return { store, log, doc: (p) => { if (p.split("/").length % 2) throw new TypeError("odd doc path " + p); return docRef(p); }, collection: (p) => { if (p.split("/").length % 2 === 0) throw new TypeError("even collection path " + p); return collRef(p); } };
+  return { store, log, fail, doc: (p) => { if (p.split("/").length % 2) throw new TypeError("odd doc path " + p); return docRef(p); }, collection: (p) => { if (p.split("/").length % 2 === 0) throw new TypeError("even collection path " + p); return collRef(p); } };
 }
 
-const db = makeMockDb();
+let db = makeMockDb();
 const calls = { sample: [], downloads: [] };
 let sampleImpl = async () => ({ text: "{}", truncated: false });
 const sample = async (input, opts) => { calls.sample.push({ input, opts }); return sampleImpl(input, opts); };
@@ -92,14 +92,22 @@ if (scenario === "layout_ui" || scenario === "bankjson" || scenario === "bluepri
   localStorage.setItem("csat_engine_question_bank_v33", JSON.stringify(all));
   localStorage.setItem("csat_engine_cart_ids_v33", JSON.stringify(all.map((b) => b.id)));
 }
+if (scenario === "unsynced" || scenario === "regen") {
+  localStorage.setItem("csat_engine_question_bank_v33", JSON.stringify(bankItems.slice(0, 3).map(compact)));
+  localStorage.setItem("csat_engine_cart_ids_v33", JSON.stringify([bankItems[1].id]));
+  localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast" }));
+  bankItems.slice(0, 3).forEach((b) => db.store.set(`${bankPath}/${b.id}`, { json: JSON.stringify(compact(b)), savedAt: 1 }));
+  db.store.set(`data/users/${uid}/k_bank_initialized`, { json: "1" });
+  db.store.set(`data/users/${uid}/k_csat_engine_cart_ids_v33`, { json: JSON.stringify([bankItems[1].id]) });
+}
 if (scenario === "difficulty") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast", targetGrade: 1 }));
-if (scenario === "similar_new") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast" }));
+if (scenario === "similar_new" || scenario === "edit") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ pipelineLevel: "fast" }));
 if (scenario === "light") localStorage.setItem("csat_engine_ui_prefs_v40", JSON.stringify({ agenticMode: true, pipelineLevel: "light" }));
 const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { act } = await import("react");
 const mod = await import("./bundle.mjs");
-const root = createRoot(document.getElementById("root"));
+let root = createRoot(document.getElementById("root"));
 await act(async () => { root.render(React.createElement(mod.default)); });
 await act(async () => { await sleep(300); });
 
@@ -112,6 +120,16 @@ const chipText = () => [...document.querySelectorAll('[role="status"]')].map((n)
 const dbBankIds = () => [...db.store.keys()].filter((k) => k.startsWith(bankPath + "/")).map((k) => k.split("/").pop());
 const localBankIds = () => JSON.parse(localStorage.getItem("csat_engine_question_bank_v33") || "[]").map((i) => i.id);
 const check = (name, cond, extra = "") => { console.log(`${cond ? "PASS" : "FAIL"}  ${name}${extra ? "  — " + extra : ""}`); if (!cond) process.exitCode = 1; };
+
+const typeInto = async (el, val) => {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set;
+  await act(async () => { setter.call(el, val); el.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+};
+const TOPIC_PASSAGE = "Many people believe that creativity is a gift reserved for a few talented individuals. However, research suggests that creativity is a skill that can be developed through deliberate practice. Writers, scientists, and artists alike rely on habits that invite new ideas rather than waiting for sudden inspiration. For example, keeping a daily notebook encourages people to notice small details that would otherwise be forgotten.";
+const TOPIC_OPTIONS = ["creativity as a skill built through habits", "the rarity of artistic talent", "why notebooks are outdated", "the speed of discovery", "how inspiration arrives"];
+const topicReply = (over = {}) => ({ text: JSON.stringify({ is_suitable: true, question: "다음 글의 주제로 가장 적절한 것은?", modified_passage: TOPIC_PASSAGE, options: TOPIC_OPTIONS, answer: TOPIC_OPTIONS[0], explanation: "e", points: 2, ...over }), truncated: false });
+const passageBox = () => [...document.querySelectorAll("textarea")].find((t) => /지문|passage|영어/i.test(t.placeholder || ""));
+const readLocal = (key) => JSON.parse(localStorage.getItem(key) || "null");
 
 /* ─────────────────────────────── 시나리오 ─────────────────────────────── */
 if (scenario === "migrate") {
@@ -334,6 +352,20 @@ if (scenario === "light") {
   const bodyTxt = document.body.textContent;
   check("결과 패널에 가벼운 검수 통과 표시", bodyTxt.includes("가벼운 검수 · 블라인드 1회 풀이 정답 일치") || bodyTxt.includes("가벼운 검수 통과"), "");
   const saved = JSON.parse(localStorage.getItem("csat_engine_question_bank_v33") || "[]");
+  check("통과 문항 배지: 블라인드 검증 통과", bodyTxt.includes("🛡️ 블라인드 검증 통과") && !bodyTxt.includes("⚠️ 교사 확인 필요"));
+  // 중복 의심 알림이 완료 알림을 덮지 않도록 전혀 다른 지문을 쓴다.
+  const otherPassage = "Coastal cities have long depended on wetlands to soften the force of storms. As marshes were drained for housing, floods grew more frequent and repairs became costly. Engineers first answered with taller concrete walls, yet the walls often pushed the water toward neighboring towns. Several governments are now restoring reeds and tidal flats instead, because living shorelines absorb waves and repair themselves after damage.";
+  await typeInto(ta, otherPassage);
+  const passImpl = sampleImpl;
+  sampleImpl = async (input, o) => {
+    const res = await passImpl(input, o);
+    return res.text.includes("selected_option_number") ? { ...res, text: JSON.stringify({ ...JSON.parse(res.text), selected_option_number: 3, has_ambiguity: true }) } : topicReply({ modified_passage: otherPassage });
+  };
+  await clickBy((b) => b.textContent.includes("가벼운 검수 출제"), "가벼운 검수 출제(불일치)");
+  await act(async () => { await sleep(1500); });
+  const warnTxt = document.body.textContent;
+  check("경고 문항 배지: 교사 확인 필요", warnTxt.includes("⚠️ 교사 확인 필요") && !warnTxt.includes("🛡️ 블라인드 검증 통과"));
+  check("경고 문항 완료 알림: 통과로 표시하지 않음", warnTxt.includes("검수에서 확인할 점이 나왔습니다") && !warnTxt.includes("크로스체크 통과!"), [...document.querySelectorAll("[role=\"status\"]")].map((n) => n.textContent).join(" | ").slice(0, 200));
   check("문제 은행에 자동 저장(LIGHT_PASS)", saved.some((it) => it.result?.agent_audit?.verdict === "LIGHT_PASS"), `bank=${saved.length}`);
 }
 
@@ -645,6 +677,8 @@ if (scenario === "infosheet") {
   const t2 = await zipText(r2.blob);
   check("선택형 20·서술형 3 행으로 조정", t2.includes("선택형 ( 20 ),  서술형 ( 3 )") && t2.includes("합계(20문항/") && t2.includes("합계(3문항/"));
   check("배점 합 ≠ 100 경고", r2.warn.some((w) => w.includes("배점 합")), r2.warn.join(" / "));
+  const noEssay = await zipText((await mod.buildInfosheetHwpxBlob({ ...spec, essay: [], rubrics: [] })).blob);
+  check("서술형 0문항이어도 문항정보표 생성", noEssay.includes("서술형 ( 0 )") && noEssay.includes("합계(18문항/65점)"));
   let threw = "";
   try { await mod.buildInfosheetHwpxBlob({ meta: {}, objective: [], essay: [] }); } catch (e) { threw = e.message; }
   check("문항 0개면 오류", threw.includes("문항이 없습니다"), threw);
@@ -684,6 +718,18 @@ if (scenario === "infosheet") {
   const zt = dls[1] ? await dls[1].blob.text() : "";
   check("zip 안 문항정보표: 성취기준·내용영역·서술형 블록", zt.includes("[10공영2-02-02] 사실적 정보나 지식을 말이나 글로 전달한다.") && zt.includes("어법성 판단") && zt.includes("답안을 두 개만 정확하게 쓴 경우") && zt.includes("단, 철자 오류 시 0.5점씩 감점"));
   check("구간 없는 요소는 만점·0점 두 줄", zt.includes("바르게 고침") && zt.includes("전혀 수행하지 못하거나, 제시한 모든 구성요소가 틀렸을 경우"));
+  // 분류표를 고친 직후 저장하면 첫 파일부터 새 값이 들어가야 한다.
+  await clickBy((b) => b.textContent.includes("이원목적분류표") && !b.textContent.includes("HWPX"), "분류표 열기");
+  const levelSelects = () => [...document.querySelectorAll('select[aria-label$="번 난이도"]')];
+  const levelCount = levelSelects().length;
+  for (let i = 0; i < levelCount; i++) await act(async () => { const el = levelSelects()[i]; setSel.call(el, "상"); el.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+  await act(async () => { await sleep(100); });
+  const d1 = calls.downloads.length;
+  await clickBy((b) => b.textContent.includes("🏫 문항정보표·채점기준표 (HWPX)"), "학교 양식(수정 직후)");
+  await act(async () => { await sleep(800); });
+  const xml = await (calls.downloads.slice(d1).find((d) => d.blob)?.blob.text() ?? "");
+  const sumRow = xml.slice(xml.indexOf(`합계(${levelCount}문항`)).match(/<hp:t>[^<]*<\/hp:t>/g)?.slice(0, 3).map((t) => t.replace(/<[^>]+>/g, "")) || [];
+  check("분류표 수정 직후 첫 저장에 새 난이도 반영(모두 상)", levelCount === 14 && sumRow[0] === "14" && sumRow[1] === "0" && sumRow[2] === "0", `${levelCount} ${sumRow.join("/")}`);
   const spec2 = mod.buildInfosheetSpec({ cartItems: items14(), blueprint: JSON.parse(localStorage.getItem("csat_engine_blueprint_v59") || "{}"), rubric: JSON.parse(localStorage.getItem("csat_engine_rubric_v60")), meta: { ...JSON.parse(localStorage.getItem("csat_engine_infosheet_v61")), pointsMode: "level" } });
   check("난이도별 배점 모드: 상4/중3.5/하3", spec2.objective.every((o) => o.points === { 상: 4, 중: 3.5, 하: 3 }[o.level]) && spec2.objective.every((o) => o.answer >= 1 && o.answer <= 5));
   function items14() { const bank = JSON.parse(localStorage.getItem("csat_engine_question_bank_v33")); return JSON.parse(localStorage.getItem("csat_engine_cart_ids_v33")).map((id) => bank.find((b) => b.id === id)); }
@@ -829,6 +875,131 @@ if (scenario === "bankjson") {
   // 보관함 창 안의 버튼
   await clickBy((b) => b.textContent.trim().startsWith("🗄️ 문제 은행"), "보관함 열기");
   check("보관함 창: 시트 탭 없음, JSON 저장·불러오기 버튼 있음", !!document.querySelector('[role="dialog"]') && ![...document.querySelectorAll("button")].some((b) => b.textContent.includes("구글 시트")) && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("전체 JSON 저장")) && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("JSON 불러오기")));
+}
+
+if (scenario === "unsynced") {
+  // 세션 1: 계정 쓰기가 계속 실패하는 동안 새 문항을 만들고, 기존 문항을 고친다.
+  await act(async () => { await sleep(1200); });
+  db.fail.code = "resource_exhausted";
+  sampleImpl = async () => topicReply();
+  await typeInto(passageBox(), TOPIC_PASSAGE);
+  await clickBy((b) => b.textContent.includes("빠른 문항 출제"), "출제");
+  await act(async () => { await sleep(600); });
+  await clickBy((b) => b.textContent.includes("🛒 장바구니 담기"), "담기");
+  const newId = localBankIds().find((id) => !id.startsWith("q_test_"));
+  await clickBy((b) => b.textContent.includes("🗄️ 문제 은행"), "문제 은행");
+  const openButtons = [...document.querySelectorAll("button")].filter((b) => b.textContent.includes("📂 열기"));
+  await clickBy((b) => b === openButtons[openButtons.length - 2], "빈칸 문항 열기");
+  await clickBy((b) => b.textContent.includes("✏️ 발문·선지 다듬기"), "다듬기");
+  await typeInto(document.querySelector('input[aria-label="발문 수정"]'), "교사가 고친 발문");
+  await clickBy((b) => b.textContent.includes("💾 수정 완료"), "수정 완료");
+  await act(async () => { await sleep(1500); });
+  const edited = readLocal("csat_engine_question_bank_v33").find((it) => it.result.question === "교사가 고친 발문");
+  check("세션 1: 새 문항과 수정본은 로컬에만 있음", !!newId && !!edited && !dbBankIds().includes(newId), dbBankIds().join(","));
+
+  // 다른 기기에서 문항 하나를 지운 뒤, 세션 2를 정상 연결로 연다.
+  const goneId = bankItems.slice(0, 3).map((b) => b.id).find((id) => id !== edited.id);
+  const reopen = async (query) => {
+    await act(async () => root.unmount());
+    db = makeMockDb(db.store);
+    const next = await import(`./bundle.mjs?${query}`);
+    root = createRoot(document.getElementById("root"));
+    await act(async () => { root.render(React.createElement(next.default)); });
+    await act(async () => { await sleep(1800); });
+  };
+  db.store.delete(`${bankPath}/${goneId}`);
+  await reopen("s2");
+  check("다음 접속: 못 올린 새 문항이 남고 계정에도 올라감", localBankIds().includes(newId) && dbBankIds().includes(newId), localBankIds().join(","));
+  check("다음 접속: 못 올린 문항이 장바구니에도 남음", readLocal("csat_engine_cart_ids_v33").includes(newId) && readLocal("csat_engine_cart_ids_v33").includes(bankItems[1].id));
+  const inDb = JSON.parse(db.store.get(`${bankPath}/${edited.id}`).json);
+  check("다음 접속: 못 올린 수정본이 남고 계정에도 올라감", readLocal("csat_engine_question_bank_v33").find((it) => it.id === edited.id)?.result.question === "교사가 고친 발문" && inDb.result.question === "교사가 고친 발문");
+  check("다른 기기에서 지운 문항은 되살아나지 않음", !localBankIds().includes(goneId) && !dbBankIds().includes(goneId));
+  check("올라간 뒤 미동기화 목록이 비워짐", Object.keys(readLocal("csat_engine_unsynced_v61") || {}).length === 0, localStorage.getItem("csat_engine_unsynced_v61"));
+
+  // 계정에 올라간 문항을 다른 기기에서 지우면 세션 3에서는 사라져야 한다.
+  db.store.delete(`${bankPath}/${newId}`);
+  await reopen("s3");
+  check("한 번 올라간 문항은 다른 기기의 삭제를 따름", !localBankIds().includes(newId));
+
+  // 이 브라우저의 수정이 못 올라간 사이 다른 기기에서 더 나중에 고쳤으면 계정 값을 쓴다.
+  const newer = { ...inDb, result: { ...inDb.result, question: "다른 기기의 최신 발문" } };
+  localStorage.setItem("csat_engine_unsynced_v61", JSON.stringify({ [edited.id]: { at: 1000, uid }, q_other: { at: 1000, uid: "u_other" } }));
+  db.store.set(`${bankPath}/${edited.id}`, { json: JSON.stringify(newer), savedAt: 2000 });
+  localStorage.setItem("csat_engine_question_bank_v33", JSON.stringify([...readLocal("csat_engine_question_bank_v33"), { ...inDb, id: "q_other" }]));
+  await reopen("s4");
+  check("다른 기기의 더 새로운 수정이 우선", readLocal("csat_engine_question_bank_v33").find((it) => it.id === edited.id)?.result.question === "다른 기기의 최신 발문");
+  check("다른 계정에서 못 올린 문항은 섞이지 않음", !localBankIds().includes("q_other") && !dbBankIds().includes("q_other"));
+}
+
+if (scenario === "regen") {
+  const cart = () => readLocal("csat_engine_cart_ids_v33");
+  const regenerate = async (wait = 700) => {
+    await clickBy((b) => b.textContent.includes("🔄 재생성 (조건 지정)"), "재생성 패널");
+    await clickBy((b) => b.textContent.includes("⚡ 바로 재생성"), "바로 재생성");
+    await act(async () => { await sleep(wait); });
+  };
+  const failWith = (code) => async () => { throw { code, message: "x" }; };
+  sampleImpl = async () => topicReply();
+  await act(async () => { await sleep(1200); });
+  await typeInto(passageBox(), TOPIC_PASSAGE);
+  await clickBy((b) => b.textContent.includes("빠른 문항 출제"), "출제");
+  await act(async () => { await sleep(700); });
+  await clickBy((b) => b.textContent.includes("🛒 장바구니 담기"), "담기");
+  const oldId = cart()[1];
+  const bankSize = localBankIds().length;
+
+  sampleImpl = failWith("rate_limited");
+  await regenerate(1600);
+  check("단일 재생성 실패: 은행·장바구니·계정에 원래 문항 유지", localBankIds().includes(oldId) && cart()[1] === oldId && dbBankIds().includes(oldId), localBankIds().join(","));
+  check("단일 재생성 실패: 결과 카드가 돌아오고 오류를 안내", document.body.textContent.includes("🔄 재생성 (조건 지정)") && document.body.textContent.includes("한도"));
+
+  sampleImpl = async (_in, o) => new Promise((_, rej) => o.signal.addEventListener("abort", () => rej({ code: "cancelled", message: "c" })));
+  await regenerate(200);
+  await clickBy((b) => b.textContent.trim() === "중단", "중단");
+  await act(async () => { await sleep(300); });
+  check("단일 재생성 중단: 원래 문항 유지", localBankIds().includes(oldId) && cart()[1] === oldId && document.body.textContent.includes("🔄 재생성 (조건 지정)"));
+
+  sampleImpl = async () => topicReply({ question: "재생성된 발문" });
+  await regenerate(1600);
+  const swapped = readLocal("csat_engine_question_bank_v33").find((it) => it.result.question === "재생성된 발문");
+  check("단일 재생성 성공: 새 문항으로 교체하고 장바구니 자리 유지", !!swapped && !localBankIds().includes(oldId) && localBankIds().length === bankSize && cart()[0] === bankItems[1].id && cart()[1] === swapped.id && cart().length === 2, cart().join(","));
+
+  // N제
+  await clickBy((b) => b.textContent.includes("1지문 다문항(N제) 세트"), "N제 모드");
+  sampleImpl = async () => topicReply({ question: "N제 발문" });
+  await clickBy((b) => b.textContent.includes("일괄 생성"), "N제 출제");
+  await act(async () => { await sleep(2500); });
+  const batchIds = localBankIds().filter((id) => !id.startsWith("q_test_") && id !== swapped.id);
+  const size2 = localBankIds().length;
+  sampleImpl = failWith("rate_limited");
+  await regenerate();
+  check("N제 재생성 실패: 은행 문항과 카드 유지", batchIds.length > 0 && batchIds.every((id) => localBankIds().includes(id)) && !document.body.textContent.includes("] 오류:"), `batch=${batchIds.length}`);
+  check("N제 재생성 실패: 기존 문항을 둔다고 안내", document.body.textContent.includes("기존 문항을 그대로 둡니다"));
+  sampleImpl = async () => topicReply({ question: "N제 재생성 발문" });
+  await regenerate();
+  check("N제 재생성 성공: 한 문항만 교체", localBankIds().length === size2 && batchIds.filter((id) => !localBankIds().includes(id)).length === 1);
+}
+
+if (scenario === "edit") {
+  const N = (options, answer) => mod.normalizeQuestionResult({ is_suitable: true, question: "q", modified_passage: "p", options, answer }, "topic");
+  check("빈 선택지를 걸러도 정답 유지", N(["", "beta", "gamma", "delta", "eps"], "gamma").answer === "gamma" && N(["", "beta", "gamma", "delta", "eps"], "③").answer === "gamma" && N(["alpha", "", "gamma", "delta", "eps"], "4").answer === "delta");
+  check("정답 칸이 비었으면 다른 선택지를 정답으로 삼지 않음", N(["alpha", "beta", "", "delta", "eps"], "③").answer === "");
+
+  await act(async () => { await sleep(300); });
+  sampleImpl = async () => topicReply({ answer: TOPIC_OPTIONS[2] });
+  await typeInto(passageBox(), TOPIC_PASSAGE);
+  await clickBy((b) => b.textContent.includes("빠른 문항 출제"), "출제");
+  await act(async () => { await sleep(700); });
+  const saved = () => readLocal("csat_engine_question_bank_v33")[0].result;
+  await clickBy((b) => b.textContent.includes("✏️ 발문·선지 다듬기"), "다듬기");
+  const optionInput = () => [...document.querySelectorAll("input")].find((el) => el.value === TOPIC_OPTIONS[0]);
+  const first = optionInput();
+  await typeInto(first, "  ");
+  await clickBy((b) => b.textContent.includes("💾 수정 완료"), "수정 완료");
+  check("선택지를 비우면 저장하지 않고 안내", document.body.textContent.includes("1번 선택지가 비어 있어") && saved().options.length === 5 && saved().answer === TOPIC_OPTIONS[2]);
+  await typeInto(first, "a revised first option");
+  await clickBy((b) => b.textContent.includes("💾 수정 완료"), "수정 완료");
+  check("채우면 저장되고 정답 유지", saved().options[0] === "a revised first option" && saved().answer === TOPIC_OPTIONS[2] && !document.body.textContent.includes("1번 선택지가 비어 있어"));
 }
 
 console.log("react errors:", errors.filter((e) => !e.includes("not wrapped in act")).slice(0, 5));
