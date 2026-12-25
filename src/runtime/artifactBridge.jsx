@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { BANK_STORAGE_KEY, CART_STORAGE_KEY, FOLDERS_STORAGE_KEY, QUEUE_STORAGE_KEY } from "../config/storageKeys.jsx"; // @split-import
+import { BANK_STORAGE_KEY, CART_STORAGE_KEY, FOLDERS_STORAGE_KEY, QUEUE_STORAGE_KEY, UNSYNCED_STORAGE_KEY } from "../config/storageKeys.jsx"; // @split-import
 // @split-body-start
 /* ═══════════════════════════════════════════════════════════════════════════
    2-C. CLAUDE 아티팩트 런타임 브리지 (v5.4)
@@ -169,6 +169,7 @@ const dbSync = {
   timers: new Map(),
   lastJson: new Map(),
   bankDocJson: new Map(),
+  unsyncedJson: new Map(),
   chain: Promise.resolve(),
 };
 
@@ -217,6 +218,55 @@ function reportDbError(err) {
   );
 }
 
+/**
+ * 아직 계정에 올라가지 못한 문항 목록: { 계정 문서 id: { at: 바뀐 시각, uid } }
+ * 다음 접속 때 이 목록의 문항만 되살린다. 목록에 없는 로컬 문항은 다른 기기에서 지운 옛 사본으로 본다.
+ */
+function loadUnsyncedBank() {
+  try {
+    return JSON.parse(localStorage.getItem(UNSYNCED_STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUnsyncedBank(entries) {
+  try {
+    localStorage.setItem(UNSYNCED_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // 저장 공간 부족은 문제 은행 저장 쪽에서 안내
+  }
+}
+
+function markBankUnsynced(changedItems, allItems) {
+  const entries = loadUnsyncedBank();
+  changedItems.forEach((it) => {
+    const id = toDbId(it.id);
+    const json = JSON.stringify(it);
+    if (dbSync.bankDocJson.get(id) === json) {
+      delete entries[id];
+      return;
+    }
+    entries[id] = { at: Date.now(), uid: ARTIFACT_RT.uid || null };
+    dbSync.unsyncedJson.set(id, json);
+  });
+  const liveIds = new Set(allItems.map((it) => toDbId(it?.id)));
+  Object.keys(entries).forEach((id) => {
+    if (!liveIds.has(id)) delete entries[id];
+  });
+  saveUnsyncedBank(entries);
+}
+
+function clearBankUnsynced(id, json) {
+  const latestJson = dbSync.unsyncedJson.get(id);
+  if (latestJson !== undefined && latestJson !== json) return; // 쓰는 사이에 다시 바뀐 문항
+  dbSync.unsyncedJson.delete(id);
+  const entries = loadUnsyncedBank();
+  if (!entries[id]) return;
+  delete entries[id];
+  saveUnsyncedBank(entries);
+}
+
 async function writeBankToDb(items) {
   const coll = dbBankColl();
   const next = new Map();
@@ -234,6 +284,7 @@ async function writeBankToDb(items) {
       await coll.doc(id).set({ json, savedAt: Date.now() });
       dbSync.bankDocJson.set(id, json);
     }
+    clearBankUnsynced(id, json);
   }
   if (!dbSync.lastJson.has(DB_BANK_MARKER)) {
     await dbStateColl().doc(DB_BANK_MARKER).set({ json: "1", savedAt: Date.now() });
@@ -268,7 +319,8 @@ function artifactDbPersist(key, value) {
 
 /**
  * 계정 저장소에서 문제 은행·장바구니·폴더·큐를 한 번 불러온다.
- * 반환: null(사용 불가) 또는 { bank, bankFound, cart, folders, queue, missing:[키...] }
+ * 반환: null(사용 불가) 또는 { bank, bankFound, unsyncedIds, cart, folders, queue, missing:[키...] }
+ * unsyncedIds: 계정보다 이 브라우저의 내용이 새것이라 되살려야 하는 문항의 계정 문서 id
  */
 async function hydrateArtifactDb() {
   startArtifactRuntime();
@@ -312,6 +364,7 @@ async function hydrateArtifactDb() {
     };
 
     const bank = [];
+    const bankSavedAt = new Map();
     bankSnap.docs.forEach((d) => {
       const j = d.data()?.json;
       if (typeof j !== "string") return;
@@ -320,6 +373,7 @@ async function hydrateArtifactDb() {
         if (it && it.id != null) {
           bank.push(it);
           dbSync.bankDocJson.set(d.id, j);
+          bankSavedAt.set(d.id, d.data()?.savedAt || 0);
         }
       } catch {
         // 손상된 문서는 건너뜀
@@ -331,9 +385,16 @@ async function hydrateArtifactDb() {
     if (markerFound) dbSync.lastJson.set(DB_BANK_MARKER, "1");
     const bankFound = markerFound || bank.length > 0;
 
+    const unsyncedIds = new Set(
+      Object.entries(loadUnsyncedBank())
+        .filter(([id, e]) => (!e.uid || e.uid === ARTIFACT_RT.uid) && e.at >= (bankSavedAt.get(id) || 0))
+        .map(([id]) => id)
+    );
+
     const out = {
       bank,
       bankFound,
+      unsyncedIds,
       cart: parseKey(CART_STORAGE_KEY),
       folders: parseKey(FOLDERS_STORAGE_KEY),
       queue: parseKey(QUEUE_STORAGE_KEY),
@@ -438,4 +499,4 @@ function copyTextSafe(text) {
 }
 
 // @split-body-end
-export { ARTIFACT_RT, artifactToastHandler, setArtifactToastHandler, artifactToast, notifyArtifactRt, isArtifactSandbox, useClaudeCapability, startArtifactRuntime, legacyAnchorDownload, DOWNLOAD_ERROR_MESSAGES, saveBlobFile, dbSync, isDbSyncKey, toDbId, dbStateColl, dbBankColl, dbStateDocId, DB_BANK_MARKER, DB_ERROR_MESSAGES, reportDbError, writeBankToDb, writeStateKeyToDb, flushDbKey, artifactDbPersist, hydrateArtifactDb, ArtifactStatusChip, toSafeFileName, sanitizeInputText, copyTextSafe }; // @split-export
+export { ARTIFACT_RT, artifactToastHandler, setArtifactToastHandler, artifactToast, notifyArtifactRt, isArtifactSandbox, useClaudeCapability, startArtifactRuntime, legacyAnchorDownload, DOWNLOAD_ERROR_MESSAGES, saveBlobFile, dbSync, isDbSyncKey, toDbId, dbStateColl, dbBankColl, dbStateDocId, DB_BANK_MARKER, DB_ERROR_MESSAGES, reportDbError, loadUnsyncedBank, saveUnsyncedBank, markBankUnsynced, clearBankUnsynced, writeBankToDb, writeStateKeyToDb, flushDbKey, artifactDbPersist, hydrateArtifactDb, ArtifactStatusChip, toSafeFileName, sanitizeInputText, copyTextSafe }; // @split-export

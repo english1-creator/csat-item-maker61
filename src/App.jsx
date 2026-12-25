@@ -14,7 +14,7 @@ import { DIFFICULTY_BANDS, DIFFICULTY_SEASONS, DifficultyControls, isDifficultyS
 import { BLIND_SOLVER_SCHEMA, BLIND_SOLVER_SYSTEM_PROMPT, CRITIC_AUDIT_SCHEMA, CRITIC_AUDIT_SYSTEM_PROMPT, CRITIC_REFINER_SCHEMA, buildBlindTestSheet, buildCriticRefinerPrompt } from "./prompts/agentPrompts.jsx"; // @split-import
 import { CSAT_RESPONSE_SCHEMA, buildSystemPrompt } from "./prompts/kicePrompts.jsx"; // @split-import
 import { BLUEPRINT_PLANNER_SCHEMA, BLUEPRINT_PLANNER_SYSTEM_PROMPT, extractQuestionFootprint } from "./prompts/plannerPrompts.jsx"; // @split-import
-import { ArtifactStatusChip, artifactDbPersist, copyTextSafe, hydrateArtifactDb, sanitizeInputText, saveBlobFile, setArtifactToastHandler } from "./runtime/artifactBridge.jsx"; // @split-import
+import { ArtifactStatusChip, artifactDbPersist, copyTextSafe, hydrateArtifactDb, markBankUnsynced, sanitizeInputText, saveBlobFile, setArtifactToastHandler, toDbId } from "./runtime/artifactBridge.jsx"; // @split-import
 import { bankJsonFileName, buildBankJsonExport, describeImportResult, mergeBankItems, parseBankJsonText, readTextFile } from "./features/bankJson.jsx"; // @split-import
 import { BANK_MAX_ITEMS, compactBankItemForStorage, compactQueueItemForStorage, safeLoadStorage, safeSaveStorage } from "./utils/storage.jsx"; // @split-import
 // @split-body-start
@@ -204,7 +204,11 @@ export default function App() {
   }, []);
 
   const storageWarnedRef = useRef(false);
+  const trackedBankRef = useRef(questionBank);
   useEffect(() => {
+    const trackedItems = new Set(trackedBankRef.current);
+    trackedBankRef.current = questionBank;
+    markBankUnsynced(questionBank.filter((it) => it && !trackedItems.has(it)).map(compactBankItemForStorage), questionBank);
     const ok = safeSaveStorage(BANK_STORAGE_KEY, questionBank.map(compactBankItemForStorage));
     if (!ok && !storageWarnedRef.current) {
       storageWarnedRef.current = true;
@@ -239,14 +243,24 @@ export default function App() {
     const initialIds = new Set((questionBank || []).map((it) => it?.id));
     hydrateArtifactDb().then((res) => {
       if (cancelled || !res) return;
+      const dbIds = new Set(res.bank.map((it) => it.id));
       if (res.bankFound) {
         setQuestionBank((prev) => {
-          const dbIds = new Set(res.bank.map((it) => it.id));
-          const sessionNew = (prev || []).filter((it) => it && !initialIds.has(it.id) && !dbIds.has(it.id));
-          return [...sessionNew, ...res.bank].slice(0, BANK_MAX_ITEMS);
+          const kept = (prev || []).filter(
+            (it) => it && (res.unsyncedIds.has(toDbId(it.id)) || (!initialIds.has(it.id) && !dbIds.has(it.id)))
+          );
+          const keptIds = new Set(kept.map((it) => it.id));
+          return [...kept, ...res.bank.filter((it) => !keptIds.has(it.id))]
+            .sort((a, b) => (b?.createdAt || 0) - (a?.createdAt || 0))
+            .slice(0, BANK_MAX_ITEMS);
         });
       }
-      if (Array.isArray(res.cart)) setCartIds(res.cart);
+      if (Array.isArray(res.cart)) {
+        setCartIds((prev) => [
+          ...res.cart,
+          ...prev.filter((id) => !dbIds.has(id) && !res.cart.includes(id) && res.unsyncedIds.has(toDbId(id))),
+        ]);
+      }
       if (Array.isArray(res.folders) && res.folders.length > 0) setFolders(res.folders);
       if (Array.isArray(res.queue)) setPassageQueue(res.queue);
 
