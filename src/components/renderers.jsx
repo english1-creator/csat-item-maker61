@@ -66,6 +66,8 @@ function StatusBadge({ status }) {
   );
 }
 
+const AUDIT_WARNING_VERDICTS = new Set(["WARNING_REVIEW", "LIGHT_WARNING"]);
+
 function AgentAuditPanel({ audit }) {
   if (!audit) return null;
 
@@ -416,4 +418,4 @@ function OrderingDisplay({ structure }) {
 }
 
 // @split-body-end
-export { PIPELINE_LEVELS, formatAiCallRange, StatusBadge, AgentAuditPanel, PassageRender, SummaryBox, OrderingDisplay }; // @split-export
+export { PIPELINE_LEVELS, formatAiCallRange, StatusBadge, AUDIT_WARNING_VERDICTS, AgentAuditPanel, PassageRender, SummaryBox, OrderingDisplay }; // @split-export

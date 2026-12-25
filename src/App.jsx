@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { AI_STAGE_TIERS, AiProgressPanel, callAiWithResilience, safeParseJsonResponse } from "./ai/aiClient.jsx"; // @split-import
 import { QuestionBankModal } from "./components/QuestionBankModal.jsx"; // @split-import
 import { ExamA4PagesView, paginateExamItems } from "./components/printSheet.jsx"; // @split-import
-import { PIPELINE_LEVELS, StatusBadge, formatAiCallRange } from "./components/renderers.jsx"; // @split-import
+import { AUDIT_WARNING_VERDICTS, PIPELINE_LEVELS, StatusBadge, formatAiCallRange } from "./components/renderers.jsx"; // @split-import
 import { BlueprintPlannerPanel, QuestionResultCard } from "./components/resultCard.jsx"; // @split-import
 import { GRADE_BENCHMARKS } from "./config/gradeBenchmarks.jsx"; // @split-import
 import { BATCH_PRESETS, GROUPS, STEM_PRESETS, TYPE_META } from "./config/stemPresets.jsx"; // @split-import
@@ -1202,7 +1202,9 @@ export default function App() {
           const savedId = saveItemToBank(targetType, targetLabel, passage, parsed);
           setCurrentBankId(savedId);
           showToast(
-            parsed.agent_audit?.verdict === "SELF_CORRECTED"
+            AUDIT_WARNING_VERDICTS.has(parsed.agent_audit?.verdict)
+              ? "검수에서 확인할 점이 나왔습니다. 심의록을 열어 정답을 직접 확인해 주세요. (문제 은행에는 보관되었습니다)"
+              : parsed.agent_audit?.verdict === "SELF_CORRECTED"
               ? "검토위원 자가 교정 및 재검증을 거쳐 무결성 문항이 완성되었습니다!"
               : agenticMode
               ? "블라인드 수험생 크로스체크 통과! 문제 은행에 자동 보관되었습니다."
